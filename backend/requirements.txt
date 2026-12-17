@@ -1,6 +1,6 @@
-fastapi
-uvicorn[standard]
-sqlalchemy>=2.0,<2.1
-psycopg[binary]
-alembic
-pydantic-settings
+fastapi==0.168.2
+uvicorn[standard]==0.58.0
+sqlalchemy==2.0.59
+psycopg[binary]==3.3.10
+alembic==1.20.1
+pydantic-settings==2.16.4

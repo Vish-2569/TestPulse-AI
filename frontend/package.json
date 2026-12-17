@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest"
+    "test": "vitest",
+    "test:ci": "vitest run --reporter=junit --outputFile=test-results/junit.xml"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.8",
