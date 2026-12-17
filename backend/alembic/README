@@ -1,0 +1,10 @@
+TestPulse PostgreSQL migrations
+
+Set DATABASE_URL in the project root .env and start the db service.
+From backend with the development environment active:
+
+    alembic upgrade head
+    alembic check
+
+After editing models, run alembic revision --autogenerate -m "description"
+and review the generated upgrade and downgrade before applying them.
