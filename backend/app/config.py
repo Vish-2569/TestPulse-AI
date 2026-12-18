@@ -19,6 +19,12 @@ class Settings(BaseSettings):
     RECONCILE_INTERVAL_SECONDS: int = 600
     ARTIFACT_NAME_PATTERN: str = "test-results*"
     ARTIFACT_MAX_BYTES: int = 20_000_000
+    FLAKY_WINDOW_RUNS: int = 30
+    FLAKY_MIN_RUNS: int = 5
+    FLAKY_FLIP_THRESHOLD: float = 0.1
+    FLAKY_MIN_FLIPS: int = 2
+    FLAKY_MIN_FAILURES: int = 2
+    FAILING_STREAK: int = 3
 
 
 @lru_cache

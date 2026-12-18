@@ -15,6 +15,7 @@ from app.db import get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
 from app.models import (
+    FlakyScore,
     IngestJob,
     Job,
     Repository,
@@ -158,6 +159,7 @@ def clean_db(test_engine: Engine) -> Engine:
         connection.execute(delete(IngestJob))
         connection.execute(delete(RunArtifact))
         connection.execute(delete(TestResult))
+        connection.execute(delete(FlakyScore))
         connection.execute(delete(TestCase))
         connection.execute(delete(Job))
         connection.execute(delete(WorkflowRun))

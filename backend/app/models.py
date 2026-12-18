@@ -174,3 +174,33 @@ class WebhookDelivery(Base):
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class FlakyScore(Base):
+    """The current flakiness assessment for one test case."""
+
+    __tablename__ = "flaky_scores"
+    __table_args__ = (
+        CheckConstraint(
+            "state IN ('flaky', 'failing', 'stable', 'insufficient_data')",
+            name="ck_flaky_scores_state",
+        ),
+        CheckConstraint("score >= 0 AND score <= 1", name="ck_flaky_scores_score_range"),
+    )
+
+    test_case_id: Mapped[int] = mapped_column(
+        ForeignKey("test_cases.id", ondelete="CASCADE"), primary_key=True
+    )
+    state: Mapped[str]
+    is_flaky: Mapped[bool]
+    score: Mapped[float]
+    runs_considered: Mapped[int] = mapped_column(default=0, server_default="0")
+    failures: Mapped[int] = mapped_column(default=0, server_default="0")
+    flips: Mapped[int] = mapped_column(default=0, server_default="0")
+    flip_rate: Mapped[float | None]
+    same_commit_flaky_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    flaky_commits: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    reasons: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

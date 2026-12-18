@@ -20,6 +20,7 @@ from app.queue import (
     requeue_stale,
 )
 from app.services.backfill import backfill_repo
+from app.services.flaky import score_repository
 from app.services.junit_ingest import ingest_run_tests
 
 logger = logging.getLogger(__name__)
@@ -86,8 +87,32 @@ def ingest_tests(db: Session, payload: dict, github_client_factory: ClientFactor
         summary["tests_ingested"],
     )
 
+    if run.head_branch == repo.default_branch:
+        # Lock the repository so concurrent ingests queue at most one scoring job.
+        locked = db.scalar(select(Repository.id).where(Repository.id == repo.id).with_for_update())
+        if locked is not None:
+            enqueue_unique(db, "score_flaky", "repo_id", repo.id)
+        db.commit()
 
-HANDLERS = {"sync_repo": sync_repo, "ingest_tests": ingest_tests}
+
+def score_flaky(db: Session, payload: dict, github_client_factory: ClientFactory) -> None:
+    repo = db.get(Repository, payload["repo_id"])
+    if repo is None:
+        logger.info("Repository %s no longer exists; skipping scoring", payload["repo_id"])
+        return
+    summary = score_repository(db, repo)
+    logger.info(
+        "repo_id=%s tests_scored=%s flaky=%s failing=%s stable=%s insufficient_data=%s",
+        payload["repo_id"],
+        summary["tests_scored"],
+        summary["flaky"],
+        summary["failing"],
+        summary["stable"],
+        summary["insufficient_data"],
+    )
+
+
+HANDLERS = {"sync_repo": sync_repo, "ingest_tests": ingest_tests, "score_flaky": score_flaky}
 
 
 def run_once(session_factory: Callable[[], Session], github_client_factory: ClientFactory) -> bool:
