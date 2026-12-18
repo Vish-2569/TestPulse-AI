@@ -98,3 +98,25 @@ def test_no_authorization_header_without_token():
         gh.get_repo("example", "project")
 
     assert "Authorization" not in route.calls.last.request.headers
+
+
+@respx.mock
+def test_list_run_jobs_maps_jobs_and_steps():
+    step = {"number": 1, "name": "Run pytest", "status": "completed", "conclusion": "failure"}
+    job = {
+        "id": 456,
+        "name": "backend",
+        "status": "completed",
+        "conclusion": "failure",
+        "started_at": "2026-01-01T00:00:00Z",
+        "completed_at": "2026-01-01T00:01:00Z",
+    }
+    respx.get(f"{REPO_URL}/actions/runs/123/jobs", params={"per_page": 100}).respond(
+        200,
+        json={
+            "total_count": 1,
+            "jobs": [{**job, "run_id": 123, "steps": [{**step, "started_at": job["started_at"]}]}],
+        },
+    )
+    with GitHubClient(None, BASE_URL) as gh:
+        assert gh.list_run_jobs("example", "project", 123) == [{**job, "steps": [step]}]

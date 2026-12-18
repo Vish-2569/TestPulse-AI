@@ -1,15 +1,16 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.github_client import GitHubClient, GitHubError, get_github_client
-from app.models import Repository
-from app.schemas import RepoConnect, RepoOut
+from app.models import Repository, WorkflowRun
+from app.schemas import RepoConnect, RepoOut, RunOut
+from app.services.backfill import backfill_repo
 
 router = APIRouter(prefix="/api/repos", tags=["repositories"])
 Database = Annotated[Session, Depends(get_db)]
@@ -86,3 +87,38 @@ def get_repo(repo_id: int, db: Database) -> Repository:
 def delete_repo(repo_id: int, db: Database) -> None:
     db.delete(_get_repo_or_404(db, repo_id))
     db.commit()
+
+
+@router.post("/{repo_id}/sync")
+def sync_repo(
+    repo_id: int,
+    db: Database,
+    github: Annotated[GitHubClient, Depends(_github_session)],
+) -> dict[str, int]:
+    repo = _get_repo_or_404(db, repo_id)
+    try:
+        return backfill_repo(db, github, repo)
+    except GitHubError as exc:
+        raise HTTPException(status_code=502, detail=f"GitHub API error: {exc.status_code}") from exc
+
+
+@router.get("/{repo_id}/runs", response_model=list[RunOut])
+def list_runs(
+    repo_id: int,
+    db: Database,
+    branch: str | None = None,
+    status: str | None = None,
+    conclusion: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    _get_repo_or_404(db, repo_id)
+    query = select(WorkflowRun).where(WorkflowRun.repo_id == repo_id)
+    if branch is not None:
+        query = query.where(WorkflowRun.head_branch == branch)
+    if status is not None:
+        query = query.where(WorkflowRun.status == status)
+    if conclusion is not None:
+        query = query.where(WorkflowRun.conclusion == conclusion)
+    query = query.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
+    return db.scalars(query.limit(limit).offset(offset)).all()

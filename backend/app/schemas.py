@@ -22,3 +22,40 @@ class RepoOut(BaseModel):
     name: str
     default_branch: str
     connected_at: datetime
+
+
+class RunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    repo_id: int
+    github_run_id: int
+    run_attempt: int
+    workflow_name: str
+    head_sha: str
+    head_branch: str | None
+    event: str
+    status: str
+    conclusion: str | None
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+    duration_s: int | None
+
+
+class JobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    run_id: int
+    github_job_id: int
+    name: str
+    status: str
+    conclusion: str | None
+    started_at: datetime | None
+    completed_at: datetime | None
+    failed_step: str | None
+
+
+class RunDetailOut(RunOut):
+    jobs: list[JobOut]

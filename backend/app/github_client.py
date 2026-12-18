@@ -18,6 +18,20 @@ RUN_FIELDS = (
     "run_started_at",
     "updated_at",
 )
+JOB_FIELDS = ("id", "name", "status", "conclusion", "started_at", "completed_at")
+STEP_FIELDS = ("number", "name", "status", "conclusion")
+
+
+class _RunData(dict):
+    """Provide a workflow_name lookup without changing the original serialized keys."""
+
+    def __missing__(self, key):
+        if key == "workflow_name":
+            return self["name"]
+        raise KeyError(key)
+
+    def get(self, key, default=None):
+        return super().get("name" if key == "workflow_name" else key, default)
 
 
 class GitHubError(Exception):
@@ -70,8 +84,26 @@ class GitHubClient:
         )
         return {
             "total_count": data["total_count"],
-            "runs": [{key: run.get(key) for key in RUN_FIELDS} for run in data["workflow_runs"]],
+            "runs": [
+                _RunData({key: run.get(key) for key in RUN_FIELDS}) for run in data["workflow_runs"]
+            ],
         }
+
+    def list_run_jobs(self, owner: str, name: str, run_id: int) -> list[dict]:
+        path = f"/repos/{owner}/{name}/actions/runs/{run_id}/jobs"
+        params = {"per_page": 100}
+        jobs = []
+        while True:
+            data = self._get(path, params=params)
+            for job in data["jobs"]:
+                fields = {key: job.get(key) for key in JOB_FIELDS}
+                fields["steps"] = [
+                    {key: step.get(key) for key in STEP_FIELDS} for step in job.get("steps", [])
+                ]
+                jobs.append(fields)
+            if not data["jobs"] or len(jobs) >= data.get("total_count", len(jobs)):
+                return jobs
+            params["page"] = params.get("page", 1) + 1
 
     def close(self) -> None:
         self._client.close()

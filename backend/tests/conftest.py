@@ -14,12 +14,36 @@ from app.config import get_settings
 from app.db import get_db
 from app.github_client import GitHubError, get_github_client
 from app.main import app
-from app.models import Repository
+from app.models import Job, Repository, WorkflowRun
+
+
+def _fake_run(run_id: int, branch: str, conclusion: str | None) -> dict:
+    date = f"2026-01-{run_id:02d}"
+    return {
+        "id": run_id,
+        "run_attempt": 1,
+        "name": "CI",
+        "workflow_name": "CI",
+        "head_sha": f"{run_id:040x}",
+        "head_branch": branch,
+        "event": "push",
+        "status": "completed" if conclusion else "in_progress",
+        "conclusion": conclusion,
+        "created_at": f"{date}T12:00:00Z",
+        "run_started_at": f"{date}T12:00:10Z",
+        "updated_at": f"{date}T12:02:10Z",
+    }
 
 
 class FakeGitHubClient:
     def __init__(self) -> None:
         self.calls = 0
+        self.job_calls: list[int] = []
+        self.runs = [
+            _fake_run(3, "main", None),
+            _fake_run(2, "scenario/timeout", "failure"),
+            _fake_run(1, "main", "success"),
+        ]
 
     def get_repo(self, owner: str, name: str) -> dict:
         self.calls += 1
@@ -32,6 +56,44 @@ class FakeGitHubClient:
             "name": name,
             "default_branch": "main",
         }
+
+    def list_workflow_runs(self, owner: str, name: str, per_page: int = 100, page: int = 1) -> dict:
+        start = (page - 1) * per_page
+        return {"total_count": len(self.runs), "runs": self.runs[start : start + per_page]}
+
+    def list_run_jobs(self, owner: str, name: str, run_id: int) -> list[dict]:
+        self.job_calls.append(run_id)
+        run = next(item for item in self.runs if item["id"] == run_id)
+        if run["status"] != "completed":
+            return []
+        jobs = []
+        for number, job_name in enumerate(("backend", "frontend"), 1):
+            conclusion = run["conclusion"] if job_name == "backend" else "success"
+            jobs.append(
+                {
+                    "id": run_id * 10 + number,
+                    "name": job_name,
+                    "status": "completed",
+                    "conclusion": conclusion,
+                    "started_at": run["run_started_at"],
+                    "completed_at": run["updated_at"],
+                    "steps": [
+                        {
+                            "number": 1,
+                            "name": "Checkout",
+                            "status": "completed",
+                            "conclusion": "success",
+                        },
+                        {
+                            "number": 2,
+                            "name": "Run pytest" if job_name == "backend" else "Run Vitest",
+                            "status": "completed",
+                            "conclusion": conclusion,
+                        },
+                    ],
+                }
+            )
+        return jobs
 
     def close(self) -> None:
         pass
@@ -56,6 +118,8 @@ def test_engine() -> Iterator[Engine]:
 @pytest.fixture
 def clean_db(test_engine: Engine) -> Engine:
     with test_engine.begin() as connection:
+        connection.execute(delete(Job))
+        connection.execute(delete(WorkflowRun))
         connection.execute(delete(Repository))
     return test_engine
 

@@ -1,0 +1,137 @@
+from unittest.mock import patch
+
+import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.github_client import GitHubError
+from app.models import Job, Repository, WorkflowRun
+from app.services.backfill import backfill_repo
+
+
+@pytest.fixture
+def repo_url(client):
+    response = client.post("/api/repos", json={"owner": "Vish-2569", "name": "testpulse-demo"})
+    assert response.status_code == 201
+    return f"/api/repos/{response.json()['id']}"
+
+
+@pytest.fixture
+def synced(client, repo_url):
+    response = client.post(f"{repo_url}/sync")
+    assert response.status_code == 200
+    return response.json()
+
+
+def _counts(engine):
+    with engine.connect() as connection:
+        return tuple(
+            connection.scalar(select(func.count()).select_from(model))
+            for model in (WorkflowRun, Job)
+        )
+
+
+def test_sync_inserts_runs_and_jobs(synced, clean_db):
+    assert synced == {"runs_inserted": 3, "runs_updated": 0, "jobs_upserted": 4}
+    assert _counts(clean_db) == (3, 4)
+
+
+def test_sync_twice_is_idempotent(client, repo_url, synced, clean_db):
+    response = client.post(f"{repo_url}/sync")
+    assert response.status_code == 200
+    assert response.json() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 4}
+    assert _counts(clean_db) == (3, 4)
+
+
+def test_in_progress_jobs_are_not_fetched(synced, fake_github):
+    assert sorted(fake_github.job_calls) == [1, 2]
+
+
+def test_sync_updates_in_progress_run(client, repo_url, synced, fake_github):
+    before = client.get(f"{repo_url}/runs").json()[0]
+    assert before["status"] == "in_progress"
+    fake_github.runs[0].update(
+        status="completed", conclusion="failure", updated_at="2026-01-03T12:05:10Z"
+    )
+    response = client.post(f"{repo_url}/sync")
+    assert response.json() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 6}
+    after = client.get(f"/api/runs/{before['id']}").json()
+    assert after["status"] == "completed"
+    assert after["conclusion"] == "failure"
+    assert after["duration_s"] == 300
+    assert len(after["jobs"]) == 2
+
+
+def test_failed_step_is_recorded(synced, clean_db):
+    with Session(clean_db) as db:
+        failed = db.scalars(select(Job).where(Job.conclusion == "failure")).one()
+        assert failed.failed_step == "Run pytest"
+        assert db.get(WorkflowRun, failed.run_id).github_run_id == 2
+        assert all(
+            job.failed_step is None
+            for job in db.scalars(select(Job).where(Job.conclusion == "success"))
+        )
+
+
+def test_duration_only_for_completed_runs(synced, clean_db):
+    with Session(clean_db) as db:
+        runs = {run.github_run_id: run for run in db.scalars(select(WorkflowRun))}
+        assert runs[1].duration_s == 120
+        assert runs[1].completed_at.utcoffset() is not None
+        assert runs[3].completed_at is None
+        assert runs[3].duration_s is None
+
+
+def test_list_runs_filters_and_orders_newest_first(client, repo_url, synced):
+    def ids(**params):
+        response = client.get(f"{repo_url}/runs", params=params)
+        assert response.status_code == 200
+        return [run["github_run_id"] for run in response.json()]
+
+    assert ids() == [3, 2, 1]
+    assert ids(branch="main") == [3, 1]
+    assert ids(branch="scenario/timeout") == [2]
+    assert ids(conclusion="failure") == [2]
+    assert ids(status="in_progress") == [3]
+    assert ids(branch="main", status="completed") == [1]
+    assert ids(limit=1, offset=1) == [2]
+    assert client.get(f"{repo_url}/runs?limit=201").status_code == 422
+
+
+def test_run_detail_includes_jobs_and_unknown_id_returns_404(client, repo_url, synced):
+    run = client.get(f"{repo_url}/runs?conclusion=success").json()[0]
+    response = client.get(f"/api/runs/{run['id']}")
+    assert response.status_code == 200
+    detail = response.json()
+    assert detail["workflow_name"] == "CI"
+    assert {job["name"] for job in detail["jobs"]} == {"frontend", "backend"}
+    assert all(job["run_id"] == run["id"] for job in detail["jobs"])
+    assert client.get("/api/runs/999999").status_code == 404
+
+
+def test_deleting_repo_cascades_to_runs_and_jobs(client, repo_url, synced, clean_db):
+    assert _counts(clean_db) == (3, 4)
+    assert client.delete(repo_url).status_code == 204
+    assert _counts(clean_db) == (0, 0)
+
+
+def test_sync_unknown_repo_returns_404(client):
+    assert client.post("/api/repos/999999/sync").status_code == 404
+
+
+def test_github_error_rolls_back_partial_sync(client, repo_url, fake_github, clean_db):
+    with patch.object(fake_github, "list_run_jobs", side_effect=GitHubError(403, "Forbidden")):
+        response = client.post(f"{repo_url}/sync")
+    assert response.status_code == 502
+    assert response.json() == {"detail": "GitHub API error: 403"}
+    assert _counts(clean_db) == (0, 0)
+
+
+def test_backfill_paginates_and_stops_at_max_runs(repo_url, fake_github, clean_db):
+    template = fake_github.runs[0]
+    fake_github.runs = [{**template, "id": number} for number in range(102)]
+    with Session(clean_db) as db:
+        repo = db.scalars(select(Repository)).one()
+        result = backfill_repo(db, fake_github, repo, max_runs=101)
+    assert result == {"runs_inserted": 101, "runs_updated": 0, "jobs_upserted": 0}
+    assert _counts(clean_db) == (101, 0)

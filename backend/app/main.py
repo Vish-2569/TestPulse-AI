@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 
-from app.routers import repos
+from app.routers import repos, runs
 
 app = FastAPI(title="TestPulse API", version="0.1.0")
 app.include_router(repos.router)
+app.include_router(runs.router)
 
 
 @app.get("/api/health")
