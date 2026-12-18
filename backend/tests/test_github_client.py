@@ -17,6 +17,24 @@ REPO = {
 
 
 @respx.mock
+def test_rate_limit_reset_and_request_count():
+    respx.get(REPO_URL).mock(
+        side_effect=[
+            httpx.Response(200, json=REPO, headers={"X-RateLimit-Reset": "1900000000"}),
+            httpx.Response(404, json={"message": "Not Found"}),
+        ]
+    )
+    with GitHubClient(None, BASE_URL) as gh:
+        assert gh.request_count == 0
+        gh.get_repo("example", "project")
+        assert gh.rate_limit_reset == 1900000000
+        with pytest.raises(GitHubError):
+            gh.get_repo("example", "project")
+        assert gh.rate_limit_reset is None
+        assert gh.request_count == 2
+
+
+@respx.mock
 def test_get_repo_fields_and_headers():
     route = respx.get(REPO_URL).respond(200, json=REPO)
     with GitHubClient("test-token", BASE_URL) as gh:

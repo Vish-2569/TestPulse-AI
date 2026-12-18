@@ -38,6 +38,10 @@ def _fake_run(run_id: int, branch: str, conclusion: str | None) -> dict:
 class FakeGitHubClient:
     def __init__(self) -> None:
         self.calls = 0
+        self.request_count = 0
+        self.rate_limit_remaining: int | None = None
+        self.rate_limit_reset: int | None = None
+        self.run_pages: list[int] = []
         self.job_calls: list[int] = []
         self.runs = [
             _fake_run(3, "main", None),
@@ -47,6 +51,7 @@ class FakeGitHubClient:
 
     def get_repo(self, owner: str, name: str) -> dict:
         self.calls += 1
+        self.request_count += 1
         if (owner, name) != ("Vish-2569", "testpulse-demo"):
             raise GitHubError(404, "Not Found")
         return {
@@ -58,10 +63,13 @@ class FakeGitHubClient:
         }
 
     def list_workflow_runs(self, owner: str, name: str, per_page: int = 100, page: int = 1) -> dict:
+        self.request_count += 1
+        self.run_pages.append(page)
         start = (page - 1) * per_page
         return {"total_count": len(self.runs), "runs": self.runs[start : start + per_page]}
 
     def list_run_jobs(self, owner: str, name: str, run_id: int) -> list[dict]:
+        self.request_count += 1
         self.job_calls.append(run_id)
         run = next(item for item in self.runs if item["id"] == run_id)
         if run["status"] != "completed":

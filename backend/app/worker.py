@@ -3,16 +3,37 @@ import time
 from collections.abc import Callable
 from contextlib import closing
 
+from sqlalchemy import select
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import SessionLocal
-from app.github_client import GitHubClient, get_github_client
+from app.github_client import GitHubClient, RateLimitLow, get_github_client
 from app.models import IngestJob, Repository
-from app.queue import claim_next, mark_done, mark_failed, requeue_stale
+from app.queue import claim_next, enqueue_sync, mark_done, mark_failed, requeue_stale
 from app.services.backfill import backfill_repo
 
 logger = logging.getLogger(__name__)
 ClientFactory = Callable[[], GitHubClient]
+
+
+def reconcile_due(last_run: float | None, now: float, interval: int) -> bool:
+    return last_run is None or now - last_run >= interval
+
+
+def enqueue_reconcile(db: Session) -> int:
+    queued = 0
+    for repo_id in db.scalars(select(Repository.id).order_by(Repository.id)):
+        try:
+            _, created = enqueue_sync(db, repo_id)
+        except NoResultFound:
+            # The repository was disconnected between listing and locking it.
+            continue
+        if created:
+            queued += 1
+    db.commit()
+    return queued
 
 
 def sync_repo(db: Session, payload: dict, github_client_factory: ClientFactory) -> None:
@@ -37,11 +58,15 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
         job_id, job_type, attempt = job.id, job.type, job.attempts
         handler = HANDLERS.get(job_type)
         error = None
+        rate_limit = None
         if handler is None:
             error = f"Unknown job type: {job_type}"
         else:
             try:
                 handler(db, job.payload, github_client_factory)
+            except RateLimitLow as exc:
+                db.rollback()
+                rate_limit = exc
             except Exception as exc:
                 db.rollback()
                 error = str(exc)
@@ -51,6 +76,15 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
         current = db.get(IngestJob, job_id, with_for_update=True, populate_existing=True)
         if current is None or current.status != "running" or current.attempts != attempt:
             result = "claim expired"
+        elif rate_limit is not None:
+            current.status = "queued"
+            current.attempts = attempt - 1
+            current.run_after = rate_limit.reset_at
+            current.locked_at = None
+            current.last_error = str(rate_limit)
+            db.commit()
+            logger.warning("Job %s (%s) %s", job_id, job_type, rate_limit)
+            result = "deferred"
         elif error is None:
             mark_done(db, current)
             result = "done"
@@ -71,6 +105,8 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     next_recovery = 0.0
+    last_reconcile = None
+    interval = get_settings().RECONCILE_INTERVAL_SECONDS
     try:
         while True:
             if time.monotonic() >= next_recovery:
@@ -79,6 +115,11 @@ def main() -> None:
                 if recovered:
                     logger.info("Requeued %s stale jobs", recovered)
                 next_recovery = time.monotonic() + 60
+            if reconcile_due(last_reconcile, time.monotonic(), interval):
+                with SessionLocal() as db:
+                    queued = enqueue_reconcile(db)
+                logger.info("Reconciliation queued %s repositories", queued)
+                last_reconcile = time.monotonic()
             if not run_once(SessionLocal, get_github_client):
                 time.sleep(2)
     except KeyboardInterrupt:

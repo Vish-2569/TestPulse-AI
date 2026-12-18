@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str | None = None
     GITHUB_API_URL: str = "https://api.github.com"
     WEBHOOK_SECRET: str | None = None
+    RATE_LIMIT_FLOOR: int = 100
+    RECONCILE_INTERVAL_SECONDS: int = 600
 
 
 @lru_cache

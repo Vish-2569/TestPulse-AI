@@ -55,6 +55,7 @@ class WorkflowRun(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_s: Mapped[int | None]
+    github_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     jobs: Mapped[list["Job"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="Job.id"
     )

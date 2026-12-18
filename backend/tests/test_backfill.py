@@ -10,6 +10,10 @@ from app.services.backfill import backfill_repo
 from app.worker import run_once
 
 
+def _write_counts(summary):
+    return {key: summary[key] for key in ("runs_inserted", "runs_updated", "jobs_upserted")}
+
+
 @pytest.fixture
 def repo_url(client):
     response = client.post("/api/repos", json={"owner": "Vish-2569", "name": "testpulse-demo"})
@@ -34,14 +38,19 @@ def sync(client, repo_url, clean_db, fake_github):
             assert run_once(sessionmaker(clean_db), lambda: fake_github)
         job = client.get(f"/api/jobs/{response.json()['job_id']}").json()
         assert job["status"] == "done"
-        return summary
+        return _write_counts(summary)
 
     return process
 
 
 @pytest.fixture
-def synced(sync):
-    return sync()
+def synced(sync, fake_github):
+    summary = sync()
+    # These refresh tests exercise updates to all previously completed runs.
+    for run in fake_github.runs:
+        if run["status"] == "completed":
+            run["updated_at"] = run["created_at"].replace("12:00:00", "12:03:00")
+    return summary
 
 
 def _counts(engine):
@@ -153,6 +162,9 @@ def test_backfill_paginates_and_stops_at_max_runs(repo_url, fake_github, clean_d
     fake_github.runs = [{**template, "id": number} for number in range(102)]
     with Session(clean_db) as db:
         repo = db.scalars(select(Repository)).one()
-        result = backfill_repo(db, fake_github, repo, max_runs=101)
+        summary = backfill_repo(db, fake_github, repo, max_runs=101)
+        assert summary["api_calls"] == 2
+        assert summary["runs_skipped"] == 0
+        result = _write_counts(summary)
     assert result == {"runs_inserted": 101, "runs_updated": 0, "jobs_upserted": 0}
     assert _counts(clean_db) == (101, 0)

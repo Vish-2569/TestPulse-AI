@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from types import TracebackType
 from typing import Self
 
@@ -41,6 +42,25 @@ class GitHubError(Exception):
         super().__init__(message)
 
 
+class RateLimitLow(Exception):
+    def __init__(self, reset_at: datetime) -> None:
+        self.reset_at = reset_at
+        super().__init__(f"rate limited until {reset_at.isoformat()}")
+
+    @classmethod
+    def from_epoch(cls, epoch: int | None) -> Self:
+        # Avoid a tight retry loop if GitHub omits its reset header.
+        if epoch is None:
+            return cls(datetime.now(UTC) + timedelta(hours=1))
+        return cls(datetime.fromtimestamp(epoch, UTC))
+
+
+def check_rate_limit(gh: "GitHubClient") -> None:
+    remaining = gh.rate_limit_remaining
+    if remaining is not None and remaining < get_settings().RATE_LIMIT_FLOOR:
+        raise RateLimitLow.from_epoch(gh.rate_limit_reset)
+
+
 class GitHubClient:
     def __init__(self, token: str | None, base_url: str, timeout: float = 10.0) -> None:
         headers = {
@@ -52,11 +72,16 @@ class GitHubClient:
             headers["Authorization"] = f"Bearer {token}"
         self._client = httpx.Client(base_url=base_url, headers=headers, timeout=timeout)
         self.rate_limit_remaining: int | None = None
+        self.rate_limit_reset: int | None = None
+        self.request_count = 0
 
     def _get(self, path: str, *, params: dict[str, int] | None = None) -> dict:
+        self.request_count += 1
         response = self._client.get(path, params=params)
         remaining = response.headers.get("x-ratelimit-remaining", "")
         self.rate_limit_remaining = int(remaining) if remaining.isdecimal() else None
+        reset = response.headers.get("x-ratelimit-reset", "")
+        self.rate_limit_reset = int(reset) if reset.isdecimal() else None
 
         if not response.is_success:
             try:
@@ -103,6 +128,7 @@ class GitHubClient:
                 jobs.append(fields)
             if not data["jobs"] or len(jobs) >= data.get("total_count", len(jobs)):
                 return jobs
+            check_rate_limit(self)
             params["page"] = params.get("page", 1) + 1
 
     def close(self) -> None:
