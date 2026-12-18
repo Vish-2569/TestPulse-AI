@@ -32,6 +32,9 @@ class Repository(Base):
     runs: Mapped[list["WorkflowRun"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True
     )
+    test_cases: Mapped[list["TestCase"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class WorkflowRun(Base):
@@ -59,6 +62,51 @@ class WorkflowRun(Base):
     jobs: Mapped[list["Job"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="Job.id"
     )
+    test_results: Mapped[list["TestResult"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class TestCase(Base):
+    __tablename__ = "test_cases"
+    __table_args__ = (
+        UniqueConstraint("repo_id", "classname", "name", name="uq_test_cases_repo_class_name"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"))
+    classname: Mapped[str] = mapped_column(default="", server_default="")
+    name: Mapped[str]
+    file: Mapped[str | None]
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    results: Mapped[list["TestResult"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class TestResult(Base):
+    __tablename__ = "test_results"
+    __table_args__ = (
+        UniqueConstraint(
+            "test_case_id", "run_id", "variant", name="uq_test_results_case_run_variant"
+        ),
+        CheckConstraint(
+            "status IN ('passed', 'failed', 'error', 'skipped')", name="ck_test_results_status"
+        ),
+        Index("ix_test_results_case_run", "test_case_id", "run_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    test_case_id: Mapped[int] = mapped_column(ForeignKey("test_cases.id", ondelete="CASCADE"))
+    run_id: Mapped[int] = mapped_column(ForeignKey("workflow_runs.id", ondelete="CASCADE"))
+    variant: Mapped[str]
+    status: Mapped[str]
+    duration_ms: Mapped[int | None]
+    failure_type: Mapped[str | None]
+    failure_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Job(Base):
@@ -102,4 +150,6 @@ class WebhookDelivery(Base):
 
     delivery_id: Mapped[str] = mapped_column(primary_key=True)
     event: Mapped[str]
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    received_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )

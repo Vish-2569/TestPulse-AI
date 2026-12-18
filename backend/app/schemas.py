@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
@@ -72,3 +72,25 @@ class JobStatusOut(BaseModel):
     last_error: str | None
     created_at: datetime
     finished_at: datetime | None
+
+
+class TestCaseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    classname: str
+    name: str
+    file: str | None
+    first_seen_at: datetime
+
+
+class TestResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    run_id: int
+    variant: str
+    status: Literal["passed", "failed", "error", "skipped"]
+    duration_ms: int | None
+    failure_type: str | None
+    failure_message: str | None
