@@ -115,3 +115,51 @@ class TestResultOut(BaseModel):
     duration_ms: int | None
     failure_type: str | None
     failure_message: str | None
+
+
+TestStatus = Literal["passed", "failed", "error", "skipped"]
+
+
+class TestStatsOut(BaseModel):
+    test_case_id: int
+    classname: str
+    name: str
+    file: str | None
+    total: int
+    passed: int
+    failed: int
+    error: int
+    skipped: int
+    pass_rate: float | None
+    median_duration_ms: int | None
+    p90_duration_ms: int | None
+    last_status: TestStatus | None
+    last_run_at: datetime | None
+    last_failed_at: datetime | None
+
+
+class VariantStatsOut(BaseModel):
+    variant: str
+    total: int
+    passed: int
+    failed: int
+    error: int
+    skipped: int
+    pass_rate: float | None
+
+
+class TestDetailOut(TestStatsOut):
+    by_variant: list[VariantStatsOut]
+
+
+class TestHistoryOut(BaseModel):
+    run_id: int
+    github_run_id: int
+    head_sha: str
+    head_branch: str | None
+    run_created_at: datetime
+    variant: str
+    status: TestStatus
+    duration_ms: int | None
+    failure_type: str | None
+    failure_message: str | None

@@ -1,5 +1,5 @@
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select, update
@@ -11,7 +11,8 @@ from app.db import get_db
 from app.github_client import GitHubClient, GitHubError, get_github_client
 from app.models import Repository, WorkflowRun
 from app.queue import enqueue, enqueue_sync
-from app.schemas import RepoConnect, RepoOut, RunOut
+from app.schemas import RepoConnect, RepoOut, RunOut, TestStatsOut
+from app.services import result_stats
 
 router = APIRouter(prefix="/api/repos", tags=["repositories"])
 Database = Annotated[Session, Depends(get_db)]
@@ -122,3 +123,19 @@ def list_runs(
         query = query.where(WorkflowRun.conclusion == conclusion)
     query = query.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
     return db.scalars(query.limit(limit).offset(offset)).all()
+
+
+@router.get("/{repo_id}/tests", response_model=list[TestStatsOut])
+def list_repo_tests(
+    repo_id: int,
+    db: Database,
+    branch: str | None = None,
+    search: str | None = None,
+    sort: Literal["name", "pass_rate", "failures"] = "name",
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    _get_repo_or_404(db, repo_id)
+    return result_stats.list_test_stats(
+        db, repo_id, branch=branch, search=search, sort=sort, limit=limit, offset=offset
+    )
