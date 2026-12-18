@@ -148,8 +148,45 @@ class VariantStatsOut(BaseModel):
     pass_rate: float | None
 
 
+FlakyState = Literal["flaky", "failing", "stable", "insufficient_data"]
+
+
+class FlakyScoreOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    test_case_id: int
+    state: FlakyState
+    is_flaky: bool
+    score: float
+    runs_considered: int
+    failures: int
+    flips: int
+    flip_rate: float | None
+    same_commit_flaky_count: int
+    flaky_commits: list[str]
+    reasons: list[str]
+    computed_at: datetime
+
+
+class FlakyTestOut(FlakyScoreOut):
+    classname: str
+    name: str
+    file: str | None
+
+
+class FlakySummaryOut(BaseModel):
+    flaky: int
+    failing: int
+    stable: int
+    insufficient_data: int
+    absent_from_default_branch: int
+    default_branch: str
+    computed_at: datetime | None
+
+
 class TestDetailOut(TestStatsOut):
     by_variant: list[VariantStatsOut]
+    flaky: FlakyScoreOut | None = None
 
 
 class TestHistoryOut(BaseModel):

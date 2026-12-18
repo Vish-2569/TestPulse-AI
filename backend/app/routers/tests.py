@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.models import TestCase
+from app.models import FlakyScore, TestCase
 from app.schemas import TestDetailOut, TestHistoryOut
 from app.services import result_stats
 
@@ -20,7 +20,8 @@ def _require_test_case(db: Session, test_case_id: int) -> None:
 @router.get("/{test_case_id}", response_model=TestDetailOut)
 def get_test(test_case_id: int, db: Database, branch: str | None = None):
     _require_test_case(db, test_case_id)
-    return result_stats.test_detail(db, test_case_id, branch)
+    detail = result_stats.test_detail(db, test_case_id, branch)
+    return {**detail, "flaky": db.get(FlakyScore, test_case_id)}
 
 
 @router.get("/{test_case_id}/history", response_model=list[TestHistoryOut])
