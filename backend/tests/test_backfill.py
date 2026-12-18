@@ -2,11 +2,12 @@ from unittest.mock import patch
 
 import pytest
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.github_client import GitHubError
 from app.models import Job, Repository, WorkflowRun
 from app.services.backfill import backfill_repo
+from app.worker import run_once
 
 
 @pytest.fixture
@@ -17,10 +18,30 @@ def repo_url(client):
 
 
 @pytest.fixture
-def synced(client, repo_url):
-    response = client.post(f"{repo_url}/sync")
-    assert response.status_code == 200
-    return response.json()
+def sync(client, repo_url, clean_db, fake_github):
+    def process():
+        response = client.post(f"{repo_url}/sync")
+        assert response.status_code == 202
+        assert response.json()["status"] == "queued"
+        summary = {}
+
+        # Keep testing the real backfill summary now that the API only returns a job ID.
+        def record_summary(*args):
+            summary.update(backfill_repo(*args))
+            return summary
+
+        with patch("app.worker.backfill_repo", side_effect=record_summary):
+            assert run_once(sessionmaker(clean_db), lambda: fake_github)
+        job = client.get(f"/api/jobs/{response.json()['job_id']}").json()
+        assert job["status"] == "done"
+        return summary
+
+    return process
+
+
+@pytest.fixture
+def synced(sync):
+    return sync()
 
 
 def _counts(engine):
@@ -36,10 +57,8 @@ def test_sync_inserts_runs_and_jobs(synced, clean_db):
     assert _counts(clean_db) == (3, 4)
 
 
-def test_sync_twice_is_idempotent(client, repo_url, synced, clean_db):
-    response = client.post(f"{repo_url}/sync")
-    assert response.status_code == 200
-    assert response.json() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 4}
+def test_sync_twice_is_idempotent(sync, synced, clean_db):
+    assert sync() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 4}
     assert _counts(clean_db) == (3, 4)
 
 
@@ -47,14 +66,13 @@ def test_in_progress_jobs_are_not_fetched(synced, fake_github):
     assert sorted(fake_github.job_calls) == [1, 2]
 
 
-def test_sync_updates_in_progress_run(client, repo_url, synced, fake_github):
+def test_sync_updates_in_progress_run(client, repo_url, sync, synced, fake_github):
     before = client.get(f"{repo_url}/runs").json()[0]
     assert before["status"] == "in_progress"
     fake_github.runs[0].update(
         status="completed", conclusion="failure", updated_at="2026-01-03T12:05:10Z"
     )
-    response = client.post(f"{repo_url}/sync")
-    assert response.json() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 6}
+    assert sync() == {"runs_inserted": 0, "runs_updated": 3, "jobs_upserted": 6}
     after = client.get(f"/api/runs/{before['id']}").json()
     assert after["status"] == "completed"
     assert after["conclusion"] == "failure"
@@ -120,10 +138,13 @@ def test_sync_unknown_repo_returns_404(client):
 
 
 def test_github_error_rolls_back_partial_sync(client, repo_url, fake_github, clean_db):
+    response = client.post(f"{repo_url}/sync")
+    assert response.status_code == 202
     with patch.object(fake_github, "list_run_jobs", side_effect=GitHubError(403, "Forbidden")):
-        response = client.post(f"{repo_url}/sync")
-    assert response.status_code == 502
-    assert response.json() == {"detail": "GitHub API error: 403"}
+        assert run_once(sessionmaker(clean_db), lambda: fake_github)
+    job = client.get(f"/api/jobs/{response.json()['job_id']}").json()
+    assert job["status"] == "queued"
+    assert job["last_error"] == "Forbidden"
     assert _counts(clean_db) == (0, 0)
 
 

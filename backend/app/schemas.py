@@ -59,3 +59,16 @@ class JobOut(BaseModel):
 
 class RunDetailOut(RunOut):
     jobs: list[JobOut]
+
+
+class JobStatusOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    type: str
+    payload: dict
+    status: str
+    attempts: int
+    last_error: str | None
+    created_at: datetime
+    finished_at: datetime | None
