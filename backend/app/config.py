@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://localhost:5432/testpulse"
     GITHUB_TOKEN: str | None = None
     GITHUB_API_URL: str = "https://api.github.com"
+    WEBHOOK_SECRET: str | None = None
 
 
 @lru_cache

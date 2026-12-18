@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.db import get_db
 from app.github_client import GitHubError, get_github_client
 from app.main import app
-from app.models import IngestJob, Job, Repository, WorkflowRun
+from app.models import IngestJob, Job, Repository, WebhookDelivery, WorkflowRun
 
 
 def _fake_run(run_id: int, branch: str, conclusion: str | None) -> dict:
@@ -118,6 +118,7 @@ def test_engine() -> Iterator[Engine]:
 @pytest.fixture
 def clean_db(test_engine: Engine) -> Engine:
     with test_engine.begin() as connection:
+        connection.execute(delete(WebhookDelivery))
         connection.execute(delete(IngestJob))
         connection.execute(delete(Job))
         connection.execute(delete(WorkflowRun))

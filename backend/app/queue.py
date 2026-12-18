@@ -3,7 +3,7 @@ from datetime import timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models import IngestJob
+from app.models import IngestJob, Repository
 
 
 def enqueue(db: Session, type: str, payload: dict, *, commit: bool = True) -> IngestJob:
@@ -14,6 +14,26 @@ def enqueue(db: Session, type: str, payload: dict, *, commit: bool = True) -> In
     if commit:
         db.commit()
     return job
+
+
+def enqueue_sync(db: Session, repo_id: int) -> tuple[IngestJob, bool]:
+    """Return the active sync or create one in the caller's transaction."""
+    # Lock only this repository until the caller commits the check and enqueue.
+    db.scalars(select(Repository.id).where(Repository.id == repo_id).with_for_update()).one()
+    payload = {"repo_id": repo_id}
+    job = db.scalar(
+        select(IngestJob)
+        .where(
+            IngestJob.type == "sync_repo",
+            IngestJob.payload.contains(payload),
+            IngestJob.status.in_(("queued", "running")),
+        )
+        .order_by(IngestJob.id)
+        .limit(1)
+    )
+    if job is not None:
+        return job, False
+    return enqueue(db, "sync_repo", payload, commit=False), True
 
 
 def claim_next(db: Session) -> IngestJob | None:

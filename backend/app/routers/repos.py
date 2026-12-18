@@ -4,12 +4,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.github_client import GitHubClient, GitHubError, get_github_client
-from app.models import IngestJob, Repository, WorkflowRun
-from app.queue import enqueue
+from app.models import Repository, WorkflowRun
+from app.queue import enqueue, enqueue_sync
 from app.schemas import RepoConnect, RepoOut, RunOut
 
 router = APIRouter(prefix="/api/repos", tags=["repositories"])
@@ -94,22 +95,10 @@ def delete_repo(repo_id: int, db: Database) -> None:
 @router.post("/{repo_id}/sync", status_code=status.HTTP_202_ACCEPTED)
 def sync_repo(repo_id: int, db: Database) -> dict[str, int | str]:
     with db.begin():
-        # Serialize the check-and-enqueue operation for this repository only.
-        if db.get(Repository, repo_id, with_for_update=True) is None:
-            raise HTTPException(status_code=404, detail="Repository not connected")
-        payload = {"repo_id": repo_id}
-        job = db.scalar(
-            select(IngestJob)
-            .where(
-                IngestJob.type == "sync_repo",
-                IngestJob.payload.contains(payload),
-                IngestJob.status.in_(("queued", "running")),
-            )
-            .order_by(IngestJob.id)
-            .limit(1)
-        )
-        if job is None:
-            job = enqueue(db, "sync_repo", payload, commit=False)
+        try:
+            job, _ = enqueue_sync(db, repo_id)
+        except NoResultFound as exc:
+            raise HTTPException(status_code=404, detail="Repository not connected") from exc
         return {"job_id": job.id, "status": job.status}
 
 
