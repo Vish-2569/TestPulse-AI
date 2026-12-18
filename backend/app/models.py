@@ -59,12 +59,33 @@ class WorkflowRun(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     duration_s: Mapped[int | None]
     github_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tests_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     jobs: Mapped[list["Job"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="Job.id"
     )
     test_results: Mapped[list["TestResult"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True
     )
+
+
+class RunArtifact(Base):
+    __tablename__ = "run_artifacts"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'ingested', 'skipped', 'failed', 'expired')",
+            name="ck_run_artifacts_status",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[int] = mapped_column(ForeignKey("workflow_runs.id", ondelete="CASCADE"))
+    github_artifact_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    name: Mapped[str]
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    status: Mapped[str]
+    tests_ingested: Mapped[int] = mapped_column(default=0, server_default="0")
+    error: Mapped[str | None] = mapped_column(Text)
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class TestCase(Base):

@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     WEBHOOK_SECRET: str | None = None
     RATE_LIMIT_FLOOR: int = 100
     RECONCILE_INTERVAL_SECONDS: int = 600
+    ARTIFACT_NAME_PATTERN: str = "test-results*"
+    ARTIFACT_MAX_BYTES: int = 20_000_000
 
 
 @lru_cache

@@ -10,9 +10,17 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import SessionLocal
 from app.github_client import GitHubClient, RateLimitLow, get_github_client
-from app.models import IngestJob, Repository
-from app.queue import claim_next, enqueue_sync, mark_done, mark_failed, requeue_stale
+from app.models import IngestJob, Repository, WorkflowRun
+from app.queue import (
+    claim_next,
+    enqueue_sync,
+    enqueue_unique,
+    mark_done,
+    mark_failed,
+    requeue_stale,
+)
 from app.services.backfill import backfill_repo
+from app.services.junit_ingest import ingest_run_tests
 
 logger = logging.getLogger(__name__)
 ClientFactory = Callable[[], GitHubClient]
@@ -43,9 +51,43 @@ def sync_repo(db: Session, payload: dict, github_client_factory: ClientFactory) 
         return
     with closing(github_client_factory()) as github:
         backfill_repo(db, github, repo)
+    unchecked = (
+        select(WorkflowRun.id)
+        .where(
+            WorkflowRun.repo_id == payload["repo_id"],
+            WorkflowRun.status == "completed",
+            WorkflowRun.tests_checked_at.is_(None),
+        )
+        .order_by(WorkflowRun.id)
+        .with_for_update()
+    )
+    for run_id in db.scalars(unchecked):
+        enqueue_unique(db, "ingest_tests", "run_id", run_id)
+    db.commit()
 
 
-HANDLERS = {"sync_repo": sync_repo}
+def ingest_tests(db: Session, payload: dict, github_client_factory: ClientFactory) -> None:
+    run_id = payload["run_id"]
+    run = db.get(WorkflowRun, run_id)
+    if run is None or run.tests_checked_at is not None or run.status != "completed":
+        logger.info("Run %s is missing, incomplete or already checked; skipping ingestion", run_id)
+        return
+    repo = db.get(Repository, run.repo_id)
+    if repo is None:
+        logger.info("Repository for run %s no longer exists; skipping ingestion", run_id)
+        return
+    with closing(github_client_factory()) as github:
+        summary = ingest_run_tests(db, github, repo, run)
+    logger.info(
+        "run_id=%s artifacts_found=%s artifacts_ingested=%s tests_ingested=%s",
+        run_id,
+        summary["artifacts_found"],
+        summary["artifacts_ingested"],
+        summary["tests_ingested"],
+    )
+
+
+HANDLERS = {"sync_repo": sync_repo, "ingest_tests": ingest_tests}
 
 
 def run_once(session_factory: Callable[[], Session], github_client_factory: ClientFactory) -> bool:
@@ -102,8 +144,15 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
         return True
 
 
-def main() -> None:
+def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # httpx logs full request URLs at INFO, including signed artifact download tokens.
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
+def main() -> None:
+    configure_logging()
     next_recovery = 0.0
     last_reconcile = None
     interval = get_settings().RECONCILE_INTERVAL_SECONDS

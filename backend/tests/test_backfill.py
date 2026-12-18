@@ -38,6 +38,9 @@ def sync(client, repo_url, clean_db, fake_github):
             assert run_once(sessionmaker(clean_db), lambda: fake_github)
         job = client.get(f"/api/jobs/{response.json()['job_id']}").json()
         assert job["status"] == "done"
+        # Finish any follow-up ingestion before this fixture requests another sync.
+        while run_once(sessionmaker(clean_db), lambda: fake_github):
+            pass
         return _write_counts(summary)
 
     return process

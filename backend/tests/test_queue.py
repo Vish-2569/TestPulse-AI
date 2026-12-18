@@ -102,7 +102,7 @@ def test_requeue_stale_preserves_recent_claims(db):
 def test_worker_syncs_repo(repo_id, clean_db, db, fake_github):
     factory = sessionmaker(clean_db)
     assert run_once(factory, lambda: fake_github) is True
-    job = db.scalars(select(IngestJob)).one()
+    job = db.scalars(select(IngestJob).filter_by(type="sync_repo")).one()
     assert job.status == "done"
     assert job.finished_at is not None
     assert job.last_error is None
@@ -112,6 +112,9 @@ def test_worker_syncs_repo(repo_id, clean_db, db, fake_github):
         )
         == 3
     )
+    # Drain the follow-up jobs for the two completed runs before checking for an idle worker.
+    for _ in range(2):
+        assert run_once(factory, lambda: fake_github) is True
     assert run_once(factory, lambda: fake_github) is False
 
 

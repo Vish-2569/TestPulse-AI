@@ -12,12 +12,13 @@ from testcontainers.community.postgres import PostgresContainer
 from alembic import command
 from app.config import get_settings
 from app.db import get_db
-from app.github_client import GitHubError, get_github_client
+from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
 from app.models import (
     IngestJob,
     Job,
     Repository,
+    RunArtifact,
     TestCase,
     TestResult,
     WebhookDelivery,
@@ -51,6 +52,10 @@ class FakeGitHubClient:
         self.rate_limit_reset: int | None = None
         self.run_pages: list[int] = []
         self.job_calls: list[int] = []
+        self.artifacts: dict[int, list[dict]] = {}
+        self.archives: dict[int, bytes] = {}
+        self.artifact_calls: list[int] = []
+        self.downloads: list[int] = []
         self.runs = [
             _fake_run(3, "main", None),
             _fake_run(2, "scenario/timeout", "failure"),
@@ -111,6 +116,21 @@ class FakeGitHubClient:
             )
         return jobs
 
+    def list_run_artifacts(self, owner: str, name: str, run_id: int) -> list[dict]:
+        self.request_count += 1
+        self.artifact_calls.append(run_id)
+        return self.artifacts.get(run_id, [])
+
+    def download_artifact_zip(
+        self, owner: str, name: str, artifact_id: int, max_bytes: int
+    ) -> bytes:
+        self.request_count += 1
+        self.downloads.append(artifact_id)
+        data = self.archives[artifact_id]
+        if len(data) > max_bytes:
+            raise ArtifactTooLarge(f"ZIP exceeds {max_bytes} bytes")
+        return data
+
     def close(self) -> None:
         pass
 
@@ -136,6 +156,7 @@ def clean_db(test_engine: Engine) -> Engine:
     with test_engine.begin() as connection:
         connection.execute(delete(WebhookDelivery))
         connection.execute(delete(IngestJob))
+        connection.execute(delete(RunArtifact))
         connection.execute(delete(TestResult))
         connection.execute(delete(TestCase))
         connection.execute(delete(Job))

@@ -57,8 +57,29 @@ class JobOut(BaseModel):
     failed_step: str | None
 
 
+class RunTestsSummary(BaseModel):
+    total: int
+    passed: int = 0
+    failed: int = 0
+    error: int = 0
+    skipped: int = 0
+
+
 class RunDetailOut(RunOut):
     jobs: list[JobOut]
+    tests: RunTestsSummary
+
+
+class RunTestOut(BaseModel):
+    test_case_id: int
+    classname: str
+    name: str
+    file: str | None
+    variant: str
+    status: Literal["passed", "failed", "error", "skipped"]
+    duration_ms: int | None
+    failure_type: str | None
+    failure_message: str | None
 
 
 class JobStatusOut(BaseModel):

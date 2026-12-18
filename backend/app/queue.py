@@ -20,11 +20,18 @@ def enqueue_sync(db: Session, repo_id: int) -> tuple[IngestJob, bool]:
     """Return the active sync or create one in the caller's transaction."""
     # Lock only this repository until the caller commits the check and enqueue.
     db.scalars(select(Repository.id).where(Repository.id == repo_id).with_for_update()).one()
-    payload = {"repo_id": repo_id}
+    return enqueue_unique(db, "sync_repo", "repo_id", repo_id)
+
+
+def enqueue_unique(
+    db: Session, job_type: str, key: str, value: int | str
+) -> tuple[IngestJob, bool]:
+    """Reuse an active job. The caller holds the corresponding parent row lock."""
+    payload = {key: value}
     job = db.scalar(
         select(IngestJob)
         .where(
-            IngestJob.type == "sync_repo",
+            IngestJob.type == job_type,
             IngestJob.payload.contains(payload),
             IngestJob.status.in_(("queued", "running")),
         )
@@ -33,7 +40,7 @@ def enqueue_sync(db: Session, repo_id: int) -> tuple[IngestJob, bool]:
     )
     if job is not None:
         return job, False
-    return enqueue(db, "sync_repo", payload, commit=False), True
+    return enqueue(db, job_type, payload, commit=False), True
 
 
 def claim_next(db: Session) -> IngestJob | None:

@@ -1,3 +1,4 @@
+import logging
 from datetime import UTC, datetime, timedelta
 from types import TracebackType
 from typing import Self
@@ -5,6 +6,8 @@ from typing import Self
 import httpx
 
 from app.config import get_settings
+
+logger = logging.getLogger(__name__)
 
 RUN_FIELDS = (
     "id",
@@ -33,6 +36,10 @@ class _RunData(dict):
 
     def get(self, key, default=None):
         return super().get("name" if key == "workflow_name" else key, default)
+
+
+class ArtifactTooLarge(ValueError):
+    """The artifact exceeds the configured download limit."""
 
 
 class GitHubError(Exception):
@@ -75,14 +82,23 @@ class GitHubClient:
         self.rate_limit_reset: int | None = None
         self.request_count = 0
 
-    def _get(self, path: str, *, params: dict[str, int] | None = None) -> dict:
-        self.request_count += 1
-        response = self._client.get(path, params=params)
+    def _record_limits(self, response: httpx.Response) -> None:
         remaining = response.headers.get("x-ratelimit-remaining", "")
         self.rate_limit_remaining = int(remaining) if remaining.isdecimal() else None
         reset = response.headers.get("x-ratelimit-reset", "")
         self.rate_limit_reset = int(reset) if reset.isdecimal() else None
 
+    def _get(self, path: str, *, params: dict[str, int] | None = None) -> dict:
+        self.request_count += 1
+        response = self._client.get(path, params=params)
+        # Log only the path: query strings and headers can contain credentials.
+        logger.info(
+            "GitHub %s %s -> %s",
+            response.request.method,
+            response.request.url.path,
+            response.status_code,
+        )
+        self._record_limits(response)
         if not response.is_success:
             try:
                 error = response.json()
@@ -130,6 +146,48 @@ class GitHubClient:
                 return jobs
             check_rate_limit(self)
             params["page"] = params.get("page", 1) + 1
+
+    def list_run_artifacts(self, owner: str, name: str, run_id: int) -> list[dict]:
+        path = f"/repos/{owner}/{name}/actions/runs/{run_id}/artifacts"
+        params = {"per_page": 100}
+        artifacts = []
+        while True:
+            check_rate_limit(self)
+            data = self._get(path, params=params)
+            for artifact in data["artifacts"]:
+                artifacts.append(
+                    {
+                        "id": artifact["id"],
+                        "name": artifact["name"],
+                        "size_in_bytes": artifact.get("size_in_bytes"),
+                        "expired": artifact.get("expired", False),
+                    }
+                )
+            if not data["artifacts"] or len(artifacts) >= data.get("total_count", len(artifacts)):
+                return artifacts
+            params["page"] = params.get("page", 1) + 1
+
+    def download_artifact_zip(
+        self, owner: str, name: str, artifact_id: int, max_bytes: int
+    ) -> bytes:
+        path = f"/repos/{owner}/{name}/actions/artifacts/{artifact_id}/zip"
+        check_rate_limit(self)
+        self.request_count += 1
+        with self._client.stream("GET", path, follow_redirects=True) as response:
+            # The GitHub redirect, not the storage host, carries the API quota headers.
+            self._record_limits(response.history[0] if response.history else response)
+            if not response.is_success:
+                raise GitHubError(response.status_code, response.reason_phrase)
+            length = response.headers.get("content-length", "")
+            if length.isdecimal() and int(length) > max_bytes:
+                raise ArtifactTooLarge(f"ZIP exceeds {max_bytes} bytes")
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                if len(data) + len(chunk) > max_bytes:
+                    raise ArtifactTooLarge(f"ZIP exceeds {max_bytes} bytes")
+                data.extend(chunk)
+            logger.info("downloaded artifact %s (%s bytes)", artifact_id, len(data))
+            return bytes(data)
 
     def close(self) -> None:
         self._client.close()
