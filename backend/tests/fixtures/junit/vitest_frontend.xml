@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="2" failures="0" errors="0" time="0.5220447">
+    <testsuite name="src/App.test.tsx" timestamp="2026-12-18T17:32:40.954Z" hostname="Vish-Desktop" tests="2" failures="0" errors="0" skipped="0" time="0.5220447">
+        <testcase classname="src/App.test.tsx" name="shows the API version when the health check returns 200" time="0.1869257">
+        </testcase>
+        <testcase classname="src/App.test.tsx" name="shows API offline on failure and lets the user retry" time="0.323286">
+        </testcase>
+    </testsuite>
+</testsuites>

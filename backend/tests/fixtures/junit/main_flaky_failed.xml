@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="9" time="0.029" timestamp="2026-12-17T19:04:04.854187+00:00" hostname="ip-10-0-141-179"><testcase classname="tests.test_cart" name="test_empty_cart" time="0.000" /><testcase classname="tests.test_cart" name="test_total_includes_quantities_and_multiple_items" time="0.000" /><testcase classname="tests.test_cart" name="test_remove_item_removes_all_units_of_that_item" time="0.000" /><testcase classname="tests.test_cart" name="test_discount_can_be_changed_or_cleared" time="0.000" /><testcase classname="tests.test_cart" name="test_negative_price_raises_value_error" time="0.000" /><testcase classname="tests.test_cart" name="test_negative_quantity_raises_value_error" time="0.000" /><testcase classname="tests.test_cart" name="test_out_of_range_discount_raises_value_error[-1]" time="0.000" /><testcase classname="tests.test_cart" name="test_out_of_range_discount_raises_value_error[101]" time="0.000" /><testcase classname="tests.test_flaky" name="test_inventory_sync_is_flaky" time="0.000"><failure message="Failed: Simulated inventory sync timeout">def test_inventory_sync_is_flaky():
+        """Deliberately flaky test for the TestPulse demo."""
+        rate = float(os.getenv("FLAKY_RATE", "0.3"))
+        if random.random() &lt; rate:
+&gt;           pytest.fail("Simulated inventory sync timeout")
+E           Failed: Simulated inventory sync timeout
+
+tests/test_flaky.py:11: Failed</failure></testcase></testsuite></testsuites>
