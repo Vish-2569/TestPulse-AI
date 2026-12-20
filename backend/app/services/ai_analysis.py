@@ -7,7 +7,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from sqlalchemy import Select, Subquery, and_, case, func, or_, select
@@ -37,6 +37,8 @@ _NUMBERED = re.compile(r"^ *(\d+) \| (.*)$")
 
 
 class AIBudgetReached(Exception):
+    """reset_at is the next UTC midnight on the database clock."""
+
     def __init__(self, reset_at: datetime):
         self.reset_at = reset_at
         super().__init__(f"AI daily budget reached until {reset_at.isoformat()}")
@@ -202,6 +204,12 @@ def build_context(db: Session, group: FailureGroup, failure: Failure) -> Failure
     )
 
 
+def _budget_day_start(db: Session) -> datetime:
+    """Start of the current UTC day on the database clock, the clock that writes the rows."""
+    utc_now = func.timezone("UTC", func.now())
+    return db.scalar(select(func.timezone("UTC", func.date_trunc("day", utc_now))))
+
+
 def _today(start: datetime):
     # Rules rows never spend AI calls; keep them out of the budget explicitly.
     return and_(
@@ -350,7 +358,7 @@ def analyze_group(
         logger.info("AI cache hit for group %s", group_id)
         db.commit()
         return
-    start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = _budget_day_start(db)
     used = db.scalar(select(func.sum(AIAnalysis.attempts)).where(_today(start))) or 0
     available = settings.AI_MAX_CALLS_PER_DAY - used
     if available <= 0:

@@ -4,11 +4,11 @@ import hashlib
 import logging
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from threading import Barrier
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import worker
@@ -20,6 +20,7 @@ from app.models import AIAnalysis, FlakyScore, IngestJob
 from app.queue import enqueue_analysis
 from app.services import ai_analysis
 from scripts import analyze_groups, show_groups
+from tests.db_clock import db_next_utc_midnight, db_time
 from tests.test_failure_grouping import FLAKY_LOG, PY312, Scenario
 
 MESSAGE = "Timeout: inventory sync timed out"
@@ -186,7 +187,8 @@ def test_ai_unavailable_keeps_rules_row_pending_then_failed(scenario, client):
     assert (data["source"], data["fallback_reason"]) == ("rules", "ai_pending")
     # Final attempt: the retry fails permanently, and the rules row is still the same one.
     job.max_attempts = job.attempts + 1
-    job.run_after = datetime.now(UTC)
+    # Due on the database clock, the one claim_next compares against.
+    job.run_after = func.now()
     scenario.db.commit()
     assert process(scenario, fake).status == "failed" and fake.calls == 2
     assert rules_row(scenario.db).id == stored.id and not analyses(scenario.db)
@@ -325,7 +327,7 @@ def test_worker_errors_retry_or_stop_without_logging_secrets(
     assert job.locked_at is None and not analyses(scenario.db)
     assert rules_row(scenario.db).category == "timeout"
     if status == "queued":
-        assert job.run_after > datetime.now(UTC) and job.finished_at is None
+        assert job.run_after > db_time(scenario.db) and job.finished_at is None
     else:
         assert job.finished_at is not None
     assert "analyze_group" in caplog.text
@@ -376,14 +378,26 @@ def test_budget_defers_without_charging_queue_attempt(scenario, settings):
     fail(scenario, name="test_other")
     fake = FakeAIClient(analysis=answer())
     job = process(scenario, fake)
-    tomorrow = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(
-        days=1
-    )
-    assert job.status == "queued" and job.run_after == tomorrow
+    # The next UTC midnight on the database clock.
+    assert job.status == "queued" and job.run_after == db_next_utc_midnight(scenario.db)
     assert job.locked_at is None and job.attempts == fake.calls == 0
     assert len(analyses(scenario.db)) == 1
     # Deferral never blocks the rules row, and rules rows never spend the AI budget.
     assert len(analyses(scenario.db, "rules")) == 2
+
+
+@pytest.mark.parametrize("skew", [timedelta(days=-1), timedelta(days=1)], ids=["behind", "ahead"])
+def test_budget_day_follows_database_clock_despite_app_skew(scenario, settings, app_clock, skew):
+    """An app clock a day off must neither reset the budget early nor move the deferral."""
+    settings.AI_MAX_CALLS_PER_DAY = 1
+    app_clock.now = db_time(scenario.db) + skew
+    fail(scenario)
+    process(scenario, FakeAIClient(analysis=answer(999)))  # spends the only call
+    fail(scenario, name="test_other")
+    fake = FakeAIClient(analysis=answer())
+    job = process(scenario, fake)
+    assert fake.calls == 0 and job.status == "queued"
+    assert job.run_after == db_next_utc_midnight(scenario.db)
 
 
 def test_last_budget_slot_cannot_be_spent_twice(scenario, settings):

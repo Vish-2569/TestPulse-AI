@@ -1,0 +1,111 @@
+import { delay } from 'msw'
+import { http, HttpResponse } from 'msw/http'
+import { describe, expect, test } from 'vitest'
+import { server } from '../test/server'
+import { api, ApiError, request } from './client'
+import { shouldRetry } from './queryClient'
+
+async function failure(promise: Promise<unknown>): Promise<ApiError> {
+  const error = await promise.then(
+    () => null,
+    (caught: unknown) => caught,
+  )
+  expect(error).toBeInstanceOf(ApiError)
+  return error as ApiError
+}
+
+describe('request', () => {
+  test('returns parsed JSON from /api', async () => {
+    expect(await api.repos.list()).toHaveLength(2)
+    expect(await api.health()).toEqual({ status: 'ok', version: '0.1.0' })
+  })
+
+  test('sends JSON bodies', async () => {
+    server.use(
+      http.post('/api/echo', async ({ request: sent }) =>
+        HttpResponse.json({ type: sent.headers.get('content-type'), body: await sent.json() }),
+      ),
+    )
+    expect(await request('/echo', { method: 'POST', body: { a: 1 } })).toEqual({
+      type: 'application/json',
+      body: { a: 1 },
+    })
+  })
+
+  test('a FastAPI error message becomes the ApiError message, with status and detail', async () => {
+    server.use(
+      http.get('/api/repos/99', () => HttpResponse.json({ detail: 'Repository not connected' }, { status: 404 })),
+    )
+    const error = await failure(request('/repos/99'))
+    expect(error).toMatchObject({ status: 404, kind: 'http', detail: 'Repository not connected' })
+    expect(error.message).toBe('Repository not connected')
+    expect(error.isClientError).toBe(true)
+  })
+
+  test('validation details are kept and the message falls back to the status', async () => {
+    const detail = [{ loc: ['query', 'limit'], msg: 'Input should be less than or equal to 200' }]
+    server.use(http.get('/api/repos', () => HttpResponse.json({ detail }, { status: 422 })))
+    const error = await failure(api.repos.list())
+    expect(error.status).toBe(422)
+    expect(error.detail).toEqual(detail)
+    expect(error.message).toBe('Request failed with HTTP 422')
+  })
+
+  test('a non-JSON error body is kept as text', async () => {
+    server.use(http.get('/api/health', () => new HttpResponse('Bad gateway', { status: 502 })))
+    const error = await failure(api.health())
+    expect(error).toMatchObject({ status: 502, detail: 'Bad gateway', message: 'Bad gateway' })
+  })
+
+  test('a network error becomes an ApiError with status 0', async () => {
+    server.use(http.get('/api/health', () => HttpResponse.error()))
+    const error = await failure(api.health())
+    expect(error).toMatchObject({ status: 0, kind: 'network', message: 'Cannot reach the API' })
+  })
+
+  test('a request that takes too long becomes a timeout ApiError', async () => {
+    server.use(
+      http.get('/api/slow', async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    const error = await failure(request('/slow', { timeoutMs: 50 }))
+    expect(error).toMatchObject({ status: 0, kind: 'timeout' })
+    expect(error.message).toBe('The API did not respond within 0.05 s')
+  })
+
+  test('cancellation by the caller is not reported as an API failure', async () => {
+    server.use(
+      http.get('/api/slow', async () => {
+        await delay('infinite')
+        return HttpResponse.json({})
+      }),
+    )
+    const controller = new AbortController()
+    const pending = request('/slow', { signal: controller.signal }).catch((error: unknown) => error)
+    controller.abort()
+    const error = await pending
+    expect(error).not.toBeInstanceOf(ApiError)
+    expect((error as Error).name).toBe('AbortError')
+  })
+})
+
+describe('shouldRetry', () => {
+  const network = new ApiError('Cannot reach the API', { status: 0, kind: 'network' })
+  const timeout = new ApiError('slow', { status: 0, kind: 'timeout' })
+  const serverError = new ApiError('boom', { status: 500, kind: 'http' })
+  const notFound = new ApiError('missing', { status: 404, kind: 'http' })
+
+  test('retries network errors, timeouts and 5xx once', () => {
+    for (const error of [network, timeout, serverError]) {
+      expect(shouldRetry(0, error)).toBe(true)
+      expect(shouldRetry(1, error)).toBe(false)
+    }
+  })
+
+  test('never retries 4xx or unexpected errors', () => {
+    expect(shouldRetry(0, notFound)).toBe(false)
+    expect(shouldRetry(0, new Error('bug'))).toBe(false)
+  })
+})

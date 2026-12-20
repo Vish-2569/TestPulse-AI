@@ -1,0 +1,3 @@
+# Generated API contract: identical bytes on every OS, because CI diffs them.
+frontend/src/api/openapi.json text eol=lf
+frontend/src/api/schema.d.ts text eol=lf

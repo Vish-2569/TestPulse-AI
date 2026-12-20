@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import pytest
 import respx
@@ -11,6 +11,7 @@ from app.models import IngestJob, Job, Repository, WorkflowRun
 from app.queue import claim_next, enqueue
 from app.services.backfill import backfill_repo
 from app.worker import enqueue_reconcile, reconcile_due, run_once
+from tests.db_clock import db_time
 
 
 @pytest.fixture
@@ -120,15 +121,21 @@ def test_reconcile_queues_each_repository_only_once(db, repo):
     assert all(job.type == "sync_repo" for job in jobs)
 
 
+RATE_LIMIT_WAIT = timedelta(minutes=30)
+
+
 @pytest.fixture
-def reset_at():
-    return datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=30)
+def reset_at(app_clock):
+    # GitHub's reset, 30 minutes after the (frozen) app clock.
+    return app_clock.now + RATE_LIMIT_WAIT
 
 
-def _assert_deferred(db, job, reset_at, attempts):
+def _assert_deferred(db, job, reset_at, attempts, window):
     db.refresh(job)
     assert job.status == "queued"
-    assert job.run_after == reset_at
+    # The wait is scheduled on the database clock: now() during the deferral + 30 minutes.
+    started, finished = window
+    assert started + RATE_LIMIT_WAIT <= job.run_after <= finished + RATE_LIMIT_WAIT
     assert job.attempts == attempts
     assert job.last_error == f"rate limited until {reset_at.isoformat()}"
     assert job.finished_at is None
@@ -146,9 +153,11 @@ def test_low_budget_defers_without_counting_attempt(
     db.commit()
     fake_github.rate_limit_remaining = 99
     fake_github.rate_limit_reset = int(reset_at.timestamp())
+    started = db_time(db)
     assert run_once(sessionmaker(clean_db), lambda: fake_github)
+    window = (started, db_time(db))
     assert fake_github.request_count == 0
-    _assert_deferred(db, job, reset_at, attempts=2)
+    _assert_deferred(db, job, reset_at, attempts=2, window=window)
 
 
 @pytest.mark.parametrize("status_code", [403, 429])
@@ -168,5 +177,36 @@ def test_exhausted_response_rolls_back_partial_sync(
                 "x-ratelimit-reset": str(int(reset_at.timestamp())),
             },
         )
+        started = db_time(db)
         assert run_once(sessionmaker(clean_db), lambda: GitHubClient(None, base_url))
-    _assert_deferred(db, job, reset_at, attempts=0)
+        window = (started, db_time(db))
+    _assert_deferred(db, job, reset_at, attempts=0, window=window)
+
+
+@pytest.mark.parametrize(
+    "skew", [timedelta(hours=-2), timedelta(hours=2)], ids=["app-behind", "app-ahead"]
+)
+def test_rate_limit_deferral_ignores_app_clock_skew(
+    db, clean_db, repo, fake_github, app_clock, monkeypatch, skew
+):
+    """The app clock is 2 h off the database clock; GitHub agrees with the app clock.
+
+    The job must still wait exactly the 30 minutes GitHub asked for, on the database clock.
+    Scheduling the absolute reset time instead would make it due at once (app behind) or
+    2.5 h late (app ahead).
+    """
+    monkeypatch.setattr(get_settings(), "RATE_LIMIT_FLOOR", 100)
+    app_clock.now = db_time(db) + skew
+    fake_github.rate_limit_remaining = 99
+    fake_github.rate_limit_reset = int((app_clock.now + RATE_LIMIT_WAIT).timestamp())
+    job = enqueue(db, "sync_repo", {"repo_id": repo.id})
+    started = db_time(db)
+    assert run_once(sessionmaker(clean_db), lambda: fake_github)
+    finished = db_time(db)
+    db.refresh(job)
+    assert job.status == "queued"
+    # Second-level tolerance: the reset header is a whole-second epoch.
+    tolerance = timedelta(seconds=1)
+    assert started + RATE_LIMIT_WAIT - tolerance <= job.run_after
+    assert job.run_after <= finished + RATE_LIMIT_WAIT + tolerance
+    assert claim_next(db) is None

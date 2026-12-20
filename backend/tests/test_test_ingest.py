@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.queue import enqueue
 from app.services.junit_ingest import InvalidArchive, extract_junit_files, ingest_run_tests
 from app.worker import run_once
+from tests.db_clock import db_time
 
 FIXTURES = Path(__file__).parent / "fixtures" / "junit"
 PY311 = "test-results-py3.11"
@@ -240,16 +241,21 @@ def test_run_details_summary_and_filtered_results(client, db, repo, run, variant
     assert client.get("/api/runs/999999/tests").status_code == 404
 
 
-def test_worker_defers_rate_limited_ingestion(db, clean_db, run, fake_github, monkeypatch):
+def test_worker_defers_rate_limited_ingestion(
+    db, clean_db, run, fake_github, monkeypatch, app_clock
+):
     monkeypatch.setattr(get_settings(), "RATE_LIMIT_FLOOR", 100)
-    reset = datetime.now(UTC).replace(microsecond=0) + timedelta(minutes=5)
+    wait = timedelta(minutes=5)
     fake_github.rate_limit_remaining = 1
-    fake_github.rate_limit_reset = int(reset.timestamp())
+    fake_github.rate_limit_reset = int((app_clock.now + wait).timestamp())
     job = enqueue(db, "ingest_tests", {"run_id": run.id})
+    started = db_time(db)
     assert run_once(sessionmaker(clean_db), lambda: fake_github)
+    finished = db_time(db)
     db.refresh(job)
     db.refresh(run)
     assert job.status == "queued" and job.attempts == 0
-    assert job.run_after == reset
+    # Deferred by the 5-minute wait on the database clock.
+    assert started + wait <= job.run_after <= finished + wait
     assert not fake_github.artifact_calls
     assert run.tests_checked_at is None

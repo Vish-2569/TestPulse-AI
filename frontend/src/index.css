@@ -1,1 +1,9 @@
 @import "tailwindcss";
+
+@layer base {
+  /* A visible keyboard focus ring on every interactive element. */
+  :focus-visible {
+    outline: 2px solid var(--color-indigo-600);
+    outline-offset: 2px;
+  }
+}

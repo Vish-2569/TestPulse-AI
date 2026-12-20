@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -12,7 +13,10 @@ from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
 from alembic import command
-from app import models  # noqa: F401 - registers every table on Base.metadata
+from app import (
+    clock,
+    models,  # noqa: F401 - registers every table on Base.metadata
+)
 from app.config import get_settings
 from app.db import Base, get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
@@ -238,6 +242,23 @@ def clean_db(test_engine: Engine) -> Engine:
     with test_engine.begin() as connection:
         connection.execute(_TRUNCATE_ALL)
     return test_engine
+
+
+class FrozenClock:
+    """Replaces app.clock.utcnow; set .now to simulate an app clock skewed from the database."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+@pytest.fixture
+def app_clock(monkeypatch) -> FrozenClock:
+    frozen = FrozenClock(datetime.now(UTC).replace(microsecond=0))
+    monkeypatch.setattr(clock, "utcnow", frozen)
+    return frozen
 
 
 @pytest.fixture

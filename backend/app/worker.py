@@ -3,7 +3,7 @@ import time
 from collections.abc import Callable
 from contextlib import closing
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
@@ -29,6 +29,13 @@ from app.services.junit_ingest import ingest_run_tests
 
 logger = logging.getLogger(__name__)
 ClientFactory = Callable[[], GitHubClient]
+
+
+def _deferred_until(exc: RateLimitLow | AIBudgetReached):
+    """When a deferred job becomes due, always on the database clock that claim_next uses."""
+    if isinstance(exc, AIBudgetReached):
+        return exc.reset_at  # already the database's next UTC midnight
+    return func.now() + exc.retry_after
 
 
 def reconcile_due(last_run: float | None, now: float, interval: int) -> bool:
@@ -245,7 +252,7 @@ def run_once(
         elif rate_limit is not None:
             current.status = "queued"
             current.attempts = attempt - 1
-            current.run_after = rate_limit.reset_at
+            current.run_after = _deferred_until(rate_limit)
             current.locked_at = None
             current.last_error = str(rate_limit)
             db.commit()

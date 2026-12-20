@@ -5,6 +5,7 @@ from typing import Self
 
 import httpx
 
+from app import clock
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -58,16 +59,23 @@ class GitHubError(Exception):
 
 
 class RateLimitLow(Exception):
-    def __init__(self, reset_at: datetime) -> None:
+    """GitHub quota is low. The worker defers the job by retry_after on the database clock."""
+
+    def __init__(self, reset_at: datetime, retry_after: timedelta) -> None:
         self.reset_at = reset_at
+        self.retry_after = max(retry_after, timedelta(0))
         super().__init__(f"rate limited until {reset_at.isoformat()}")
 
     @classmethod
     def from_epoch(cls, epoch: int | None) -> Self:
-        # Avoid a tight retry loop if GitHub omits its reset header.
+        # GitHub's reset is an absolute time; convert it to a duration once, here, so a
+        # database clock that differs from the app clock cannot shift the schedule.
+        now = clock.utcnow()
         if epoch is None:
-            return cls(datetime.now(UTC) + timedelta(hours=1))
-        return cls(datetime.fromtimestamp(epoch, UTC))
+            # Avoid a tight retry loop if GitHub omits its reset header.
+            return cls(now + timedelta(hours=1), timedelta(hours=1))
+        reset_at = datetime.fromtimestamp(epoch, UTC)
+        return cls(reset_at, reset_at - now)
 
 
 def check_rate_limit(gh: "GitHubClient") -> None:

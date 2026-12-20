@@ -1,0 +1,29 @@
+import type { RouteObject } from 'react-router'
+import { AppLayout } from './layout/AppLayout'
+import { HomePage } from './pages/HomePage'
+import { NotFoundPage } from './pages/NotFoundPage'
+import { FailureGroupPage, FailuresPage, FlakyPage, OverviewPage, RunsPage } from './pages/placeholders'
+import { RepoRoute } from './pages/RepoRoute'
+
+/** Shared by the browser router (main.tsx) and memory routers in tests. */
+export const routes: RouteObject[] = [
+  {
+    path: '/',
+    element: <AppLayout />,
+    children: [
+      { index: true, element: <HomePage /> },
+      {
+        path: 'repos/:repoId',
+        element: <RepoRoute />,
+        children: [
+          { index: true, element: <OverviewPage /> },
+          { path: 'failures', element: <FailuresPage /> },
+          { path: 'failures/:groupId', element: <FailureGroupPage /> },
+          { path: 'flaky', element: <FlakyPage /> },
+          { path: 'runs', element: <RunsPage /> },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+]

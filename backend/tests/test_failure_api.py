@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services import failure_grouping
 from app.services.failure_grouping import process_run_failures
+from tests.db_clock import db_time
 
 NOW = datetime.now(UTC)
 FLAKY_MESSAGE = "E   Failed: Simulated inventory sync timeout\ntests/test_flaky.py:11: Failed"
@@ -296,10 +297,13 @@ def resolved_failure(client, clean_db, fake_github):
         yield failing_run
 
 
-def test_new_run_after_resolution_reopens_group(resolved_failure, caplog, monkeypatch):
+def test_new_run_after_resolution_reopens_group(resolved_failure, clean_db, caplog, monkeypatch):
     # The migration fixture's logging config disables loggers that already exist.
     monkeypatch.setattr(failure_grouping.logger, "disabled", False)
-    group = resolved_failure(hours_ago=0, started_at=datetime.now(UTC) + timedelta(minutes=10))
+    # The database wrote resolved_at, so "after the resolution" is measured on its clock.
+    with Session(clean_db) as db:
+        started_at = db_time(db) + timedelta(minutes=10)
+    group = resolved_failure(hours_ago=0, started_at=started_at)
     assert (group.status, group.reopened_count, group.resolved_at) == ("open", 1, None)
     assert group.occurrence_count == 2
     assert f"group {group.id} regressed" in caplog.text
