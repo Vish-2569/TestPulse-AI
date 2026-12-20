@@ -8,10 +8,15 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 3000,
     strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+    // Playwright writes traces and screenshots here while the dev server runs; don't watch them.
+    watch: { ignored: ['**/test-results/**', '**/playwright-report/**'] },
+    // E2E runs point the proxy at the E2E API (playwright.config.ts sets API_PROXY_TARGET).
+    proxy: { '/api': process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:8000' },
   },
   test: {
     environment: 'jsdom',
     setupFiles: ['src/test/setup.ts'],
+    // Playwright specs (e2e/) run in a real browser through `npm run e2e`, not in Vitest.
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

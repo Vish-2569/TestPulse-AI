@@ -10,7 +10,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:ci": "vitest run --reporter=junit --outputFile=test-results/junit.xml",
-    "gen:api": "openapi-typescript src/api/openapi.json --output src/api/schema.d.ts"
+    "gen:api": "openapi-typescript src/api/openapi.json --output src/api/schema.d.ts",
+    "e2e": "playwright test",
+    "e2e:ui": "playwright test --ui",
+    "e2e:report": "playwright show-report"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.8",
@@ -19,7 +22,9 @@
     "react-router": "8.5.5"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
