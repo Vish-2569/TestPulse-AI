@@ -1,0 +1,273 @@
+﻿2026-12-17T19:09:55.3550579Z Current runner version: '2.338.2'
+2026-12-17T19:09:55.3570053Z ##[group]Runner Image Provisioner
+2026-12-17T19:09:55.3570786Z Hosted Compute Agent
+2026-12-17T19:09:55.3571291Z Version: 20261111.635
+2026-12-17T19:09:55.3571788Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-12-17T19:09:55.3572364Z Build Date: 2026-11-11T01:49:01Z
+2026-12-17T19:09:55.3572914Z Worker ID: {d802a3d6-04cd-4f71-af76-87ce15922ed5}
+2026-12-17T19:09:55.3573463Z Region: us-west-2
+2026-12-17T19:09:55.3573895Z Cloud: AWS
+2026-12-17T19:09:55.3574329Z ##[endgroup]
+2026-12-17T19:09:55.3575442Z ##[group]Operating System
+2026-12-17T19:09:55.3576250Z Ubuntu
+2026-12-17T19:09:55.3576683Z 26.04.1
+2026-12-17T19:09:55.3577091Z LTS
+2026-12-17T19:09:55.3577521Z ##[endgroup]
+2026-12-17T19:09:55.3578001Z ##[group]Runner Image
+2026-12-17T19:09:55.3578459Z Image: ubuntu-26.04
+2026-12-17T19:09:55.3578896Z Version: 20261129.15.1
+2026-12-17T19:09:55.3579899Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-17T19:09:55.3581078Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15
+2026-12-17T19:09:55.3582026Z ##[endgroup]
+2026-12-17T19:09:55.3582934Z ##[group]GITHUB_TOKEN Permissions
+2026-12-17T19:09:55.3584754Z Contents: read
+2026-12-17T19:09:55.3585195Z Metadata: read
+2026-12-17T19:09:55.3585618Z ##[endgroup]
+2026-12-17T19:09:55.3587593Z Secret source: Actions
+2026-12-17T19:09:55.3588308Z Cache mode: write
+2026-12-17T19:09:55.3588945Z Prepare workflow directory
+2026-12-17T19:09:55.3880976Z Prepare all required actions
+2026-12-17T19:09:55.3935689Z Getting action download info
+2026-12-17T19:09:55.9425261Z Download action repository 'actions/checkout@v7' (SHA:3d3c42e5aac5ba805825da76410c181273ba90b1)
+2026-12-17T19:09:58.2457069Z Download action repository 'actions/setup-python@v7' (SHA:6d4fd22b20465ccc0f7354476588e8df7c9ca0e0)
+2026-12-17T19:09:58.3909708Z Download action repository 'actions/upload-artifact@v7' (SHA:cf430e030ddbb5b0abf93d22962f4752f3646cd9)
+2026-12-17T19:09:58.7513678Z Complete job name: tests (3.12)
+2026-12-17T19:09:58.8089005Z ##[group]Run actions/checkout@v7
+2026-12-17T19:09:58.8089539Z with:
+2026-12-17T19:09:58.8089828Z   repository: Vish-2569/testpulse-demo
+2026-12-17T19:09:58.8091823Z   token: ***
+2026-12-17T19:09:58.8092125Z   ssh-strict: true
+2026-12-17T19:09:58.8092392Z   ssh-user: git
+2026-12-17T19:09:58.8092682Z   persist-credentials: true
+2026-12-17T19:09:58.8092970Z   clean: true
+2026-12-17T19:09:58.8093239Z   sparse-checkout-cone-mode: true
+2026-12-17T19:09:58.8093578Z   fetch-depth: 1
+2026-12-17T19:09:58.8093843Z   fetch-tags: false
+2026-12-17T19:09:58.8094289Z   show-progress: true
+2026-12-17T19:09:58.8094566Z   lfs: false
+2026-12-17T19:09:58.8094811Z   submodules: false
+2026-12-17T19:09:58.8095304Z   set-safe-directory: true
+2026-12-17T19:09:58.8095620Z   allow-unsafe-pr-checkout: false
+2026-12-17T19:09:58.8096081Z env:
+2026-12-17T19:09:58.8096337Z   FLAKY_RATE: 0.15
+2026-12-17T19:09:58.8096592Z ##[endgroup]
+2026-12-17T19:10:01.3467714Z Syncing repository: Vish-2569/testpulse-demo
+2026-12-17T19:10:01.3469392Z ##[group]Getting Git version info
+2026-12-17T19:10:01.3469805Z Working directory is '/home/runner/work/testpulse-demo/testpulse-demo'
+2026-12-17T19:10:01.3470391Z [command]/usr/bin/git version
+2026-12-17T19:10:01.3472399Z git version 2.56.1
+2026-12-17T19:10:01.3485516Z ##[endgroup]
+2026-12-17T19:10:01.3491479Z Temporarily overriding HOME='/home/runner/work/_temp/23534247-9647-4cc5-8448-e9a715332ff5' before making global git config changes
+2026-12-17T19:10:01.3492356Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T19:10:01.3494666Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/testpulse-demo/testpulse-demo
+2026-12-17T19:10:01.3930615Z Deleting the contents of '/home/runner/work/testpulse-demo/testpulse-demo'
+2026-12-17T19:10:01.3932573Z ##[group]Determining repository object format
+2026-12-17T19:10:01.3933605Z ##[endgroup]
+2026-12-17T19:10:01.3934782Z ##[group]Initializing the repository
+2026-12-17T19:10:01.3937398Z [command]/usr/bin/git init /home/runner/work/testpulse-demo/testpulse-demo
+2026-12-17T19:10:01.4908976Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-17T19:10:01.4909618Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-17T19:10:01.4910164Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-17T19:10:01.4910486Z hint: call:
+2026-12-17T19:10:01.4910674Z hint:
+2026-12-17T19:10:01.4911025Z hint: 	git config --global init.defaultBranch <name>
+2026-12-17T19:10:01.4911307Z hint:
+2026-12-17T19:10:01.4911591Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-17T19:10:01.4912023Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-17T19:10:01.4912369Z hint:
+2026-12-17T19:10:01.4912617Z hint: 	git branch -m <name>
+2026-12-17T19:10:01.4912841Z hint:
+2026-12-17T19:10:01.4913182Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-17T19:10:01.4931285Z Initialized empty Git repository in /home/runner/work/testpulse-demo/testpulse-demo/.git/
+2026-12-17T19:10:01.4938895Z [command]/usr/bin/git remote add origin https://github.com/Vish-2569/testpulse-demo
+2026-12-17T19:10:01.4997354Z ##[endgroup]
+2026-12-17T19:10:01.4997773Z ##[group]Disabling automatic garbage collection
+2026-12-17T19:10:01.4999820Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-17T19:10:01.5023035Z ##[endgroup]
+2026-12-17T19:10:01.5023438Z ##[group]Setting up auth
+2026-12-17T19:10:01.5023737Z Removing SSH command configuration
+2026-12-17T19:10:01.5026958Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T19:10:01.5050277Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T19:10:01.9556946Z Removing HTTP extra header
+2026-12-17T19:10:01.9562402Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T19:10:01.9589233Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T19:10:01.9764817Z Removing includeIf entries pointing to credentials config files
+2026-12-17T19:10:01.9770132Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T19:10:01.9800932Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T19:10:01.9974941Z [command]/usr/bin/git config --file /home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-17T19:10:02.0002039Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git.path /home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:02.0028297Z [command]/usr/bin/git config --local includeIf.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git/worktrees/*.path /home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:02.0052765Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git.path /github/runner_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:02.0076875Z [command]/usr/bin/git config --local includeIf.gitdir:/github/workspace/.git/worktrees/*.path /github/runner_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:02.0090194Z ##[endgroup]
+2026-12-17T19:10:02.0090712Z ##[group]Fetching the repository
+2026-12-17T19:10:02.0095594Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +4b63d39d16e8e2ed43a7c22480f753d629ae6a11:refs/remotes/origin/scenario/missing-dependency
+2026-12-17T19:10:02.4113629Z From https://github.com/Vish-2569/testpulse-demo
+2026-12-17T19:10:02.4114345Z  * [new ref]         4b63d39d16e8e2ed43a7c22480f753d629ae6a11 -> origin/scenario/missing-dependency
+2026-12-17T19:10:02.4121856Z [command]/usr/bin/git branch --list --remote origin/scenario/missing-dependency
+2026-12-17T19:10:02.4144305Z   origin/scenario/missing-dependency
+2026-12-17T19:10:02.4147175Z [command]/usr/bin/git rev-parse refs/remotes/origin/scenario/missing-dependency
+2026-12-17T19:10:02.4162509Z 4b63d39d16e8e2ed43a7c22480f753d629ae6a11
+2026-12-17T19:10:02.4164572Z ##[endgroup]
+2026-12-17T19:10:02.4165187Z ##[group]Determining the checkout info
+2026-12-17T19:10:02.4165766Z ##[endgroup]
+2026-12-17T19:10:02.4169633Z [command]/usr/bin/git sparse-checkout disable
+2026-12-17T19:10:02.4214937Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-17T19:10:02.4234381Z ##[group]Checking out the ref
+2026-12-17T19:10:02.4237801Z [command]/usr/bin/git checkout --progress --force -B scenario/missing-dependency refs/remotes/origin/scenario/missing-dependency
+2026-12-17T19:10:02.4293801Z Switched to a new branch 'scenario/missing-dependency'
+2026-12-17T19:10:02.4301110Z branch 'scenario/missing-dependency' set up to track 'origin/scenario/missing-dependency'.
+2026-12-17T19:10:02.4303976Z ##[endgroup]
+2026-12-17T19:10:02.4342869Z [command]/usr/bin/git log -1 --format=%H
+2026-12-17T19:10:02.4361482Z 4b63d39d16e8e2ed43a7c22480f753d629ae6a11
+2026-12-17T19:10:02.4561124Z ##[group]Run actions/setup-python@v7
+2026-12-17T19:10:02.4561386Z with:
+2026-12-17T19:10:02.4561627Z   python-version: 3.12
+2026-12-17T19:10:02.4561870Z   check-latest: false
+2026-12-17T19:10:02.4563729Z   token: ***
+2026-12-17T19:10:02.4564030Z   mirror: https://raw.githubusercontent.com/actions/python-versions/main
+2026-12-17T19:10:02.4564356Z   update-environment: true
+2026-12-17T19:10:02.4564907Z   allow-prereleases: false
+2026-12-17T19:10:02.4565358Z   freethreaded: false
+2026-12-17T19:10:02.4565604Z env:
+2026-12-17T19:10:02.4565805Z   FLAKY_RATE: 0.15
+2026-12-17T19:10:02.4566011Z ##[endgroup]
+2026-12-17T19:10:02.5407835Z ##[group]Installed versions
+2026-12-17T19:10:03.0448832Z Successfully set up CPython (3.12.16)
+2026-12-17T19:10:03.0449577Z ##[endgroup]
+2026-12-17T19:10:03.0567264Z ##[group]Run python -m pip install -r requirements-dev.txt
+2026-12-17T19:10:03.0567816Z [36;1mpython -m pip install -r requirements-dev.txt[0m
+2026-12-17T19:10:03.0876422Z shell: /usr/bin/bash -e {0}
+2026-12-17T19:10:03.0876721Z env:
+2026-12-17T19:10:03.0876966Z   FLAKY_RATE: 0.15
+2026-12-17T19:10:03.0877270Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:03.0877691Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-17T19:10:03.0878057Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:03.0878410Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:03.0878793Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:03.0879145Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-17T19:10:03.0879438Z ##[endgroup]
+2026-12-17T19:10:08.5035252Z Collecting pytest==9.2.0 (from -r requirements-dev.txt (line 1))
+2026-12-17T19:10:08.5357034Z   Downloading pytest-9.2.0-py3-none-any.whl.metadata (7.9 kB)
+2026-12-17T19:10:08.5494793Z Collecting iniconfig>=2 (from pytest==9.2.0->-r requirements-dev.txt (line 1))
+2026-12-17T19:10:08.5576171Z   Downloading iniconfig-2.3.1-py3-none-any.whl.metadata (2.8 kB)
+2026-12-17T19:10:08.5731251Z Collecting packaging>=24 (from pytest==9.2.0->-r requirements-dev.txt (line 1))
+2026-12-17T19:10:08.5806567Z   Downloading packaging-26.4-py3-none-any.whl.metadata (3.5 kB)
+2026-12-17T19:10:08.6042837Z Collecting pluggy<2,>=1.6 (from pytest==9.2.0->-r requirements-dev.txt (line 1))
+2026-12-17T19:10:08.6126890Z   Downloading pluggy-1.7.0-py3-none-any.whl.metadata (5.0 kB)
+2026-12-17T19:10:08.6282725Z Collecting pygments>=2.15 (from pytest==9.2.0->-r requirements-dev.txt (line 1))
+2026-12-17T19:10:08.6375434Z   Downloading pygments-2.21.0-py3-none-any.whl.metadata (2.5 kB)
+2026-12-17T19:10:08.6481169Z Downloading pytest-9.2.0-py3-none-any.whl (411 kB)
+2026-12-17T19:10:08.6783633Z Downloading pluggy-1.7.0-py3-none-any.whl (27 kB)
+2026-12-17T19:10:08.6872696Z Downloading iniconfig-2.3.1-py3-none-any.whl (7.6 kB)
+2026-12-17T19:10:08.6966198Z Downloading packaging-26.4-py3-none-any.whl (140 kB)
+2026-12-17T19:10:08.7060270Z Downloading pygments-2.21.0-py3-none-any.whl (1.3 MB)
+2026-12-17T19:10:08.7594199Z    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ 1.3/1.3 MB 62.9 MB/s  0:00:00
+2026-12-17T19:10:09.2398502Z Installing collected packages: pygments, pluggy, packaging, iniconfig, pytest
+2026-12-17T19:10:09.9363885Z 
+2026-12-17T19:10:09.9373469Z Successfully installed iniconfig-2.3.1 packaging-26.4 pluggy-1.7.0 pygments-2.21.0 pytest-9.2.0
+2026-12-17T19:10:09.9379358Z 
+2026-12-17T19:10:09.9379748Z [notice] A new release of pip is available: 26.3 -> 26.3.1
+2026-12-17T19:10:09.9871914Z [notice] To update, run: pip install --upgrade pip
+2026-12-17T19:10:09.9902013Z ##[group]Run pytest -v --junitxml=test-results/junit.xml
+2026-12-17T19:10:09.9902444Z [36;1mpytest -v --junitxml=test-results/junit.xml[0m
+2026-12-17T19:10:09.9920190Z shell: /usr/bin/bash -e {0}
+2026-12-17T19:10:09.9920462Z env:
+2026-12-17T19:10:09.9920659Z   FLAKY_RATE: 0.15
+2026-12-17T19:10:09.9920959Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:09.9921343Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-17T19:10:09.9921741Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:09.9922119Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:09.9922450Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:09.9922809Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-17T19:10:09.9923138Z ##[endgroup]
+2026-12-17T19:10:10.6842775Z ============================= test session starts ==============================
+2026-12-17T19:10:10.6843733Z platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /opt/hostedtoolcache/Python/3.12.16/x64/bin/python
+2026-12-17T19:10:10.6844293Z cachedir: .pytest_cache
+2026-12-17T19:10:10.6844636Z rootdir: /home/runner/work/testpulse-demo/testpulse-demo
+2026-12-17T19:10:10.6845289Z configfile: pyproject.toml
+2026-12-17T19:10:10.6845611Z testpaths: tests
+2026-12-17T19:10:10.8031844Z collecting ... collected 9 items / 1 error
+2026-12-17T19:10:10.8032213Z 
+2026-12-17T19:10:10.8032399Z ==================================== ERRORS ====================================
+2026-12-17T19:10:10.8032945Z _____________________ ERROR collecting tests/test_money.py _____________________
+2026-12-17T19:10:10.8033540Z ImportError while importing test module '/home/runner/work/testpulse-demo/testpulse-demo/tests/test_money.py'.
+2026-12-17T19:10:10.8034168Z Hint: make sure your test modules/packages have valid Python names.
+2026-12-17T19:10:10.8034630Z Traceback:
+2026-12-17T19:10:10.8035347Z /opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/importlib/__init__.py:90: in import_module
+2026-12-17T19:10:10.8035975Z     return _bootstrap._gcd_import(name[level:], package, level)
+2026-12-17T19:10:10.8036413Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+2026-12-17T19:10:10.8036832Z tests/test_money.py:1: in <module>
+2026-12-17T19:10:10.8037212Z     from shop.money import format_price
+2026-12-17T19:10:10.8037582Z shop/money.py:1: in <module>
+2026-12-17T19:10:10.8037924Z     from babel.numbers import format_currency
+2026-12-17T19:10:10.8038373Z E   ModuleNotFoundError: No module named 'babel'
+2026-12-17T19:10:10.8039011Z - generated xml file: /home/runner/work/testpulse-demo/testpulse-demo/test-results/junit.xml -
+2026-12-17T19:10:10.8039682Z =========================== short test summary info ============================
+2026-12-17T19:10:10.8040368Z ERROR tests/test_money.py
+2026-12-17T19:10:10.8040772Z !!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+2026-12-17T19:10:10.8041302Z =============================== 1 error in 0.11s ===============================
+2026-12-17T19:10:10.8278231Z ##[error]Process completed with exit code 2.
+2026-12-17T19:10:10.8358388Z ##[group]Run actions/upload-artifact@v7
+2026-12-17T19:10:10.8358654Z with:
+2026-12-17T19:10:10.8358924Z   name: test-results-py3.12
+2026-12-17T19:10:10.8359174Z   path: test-results/
+2026-12-17T19:10:10.8359416Z   if-no-files-found: warn
+2026-12-17T19:10:10.8359665Z   compression-level: 6
+2026-12-17T19:10:10.8359896Z   overwrite: false
+2026-12-17T19:10:10.8360244Z   include-hidden-files: false
+2026-12-17T19:10:10.8360530Z   archive: true
+2026-12-17T19:10:10.8360765Z env:
+2026-12-17T19:10:10.8360999Z   FLAKY_RATE: 0.15
+2026-12-17T19:10:10.8361267Z   pythonLocation: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:10.8361673Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib/pkgconfig
+2026-12-17T19:10:10.8362072Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:10.8362412Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:10.8362782Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.12.16/x64
+2026-12-17T19:10:10.8363205Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.12.16/x64/lib
+2026-12-17T19:10:10.8363549Z ##[endgroup]
+2026-12-17T19:10:10.9437514Z With the provided path, there will be 1 file uploaded
+2026-12-17T19:10:10.9440651Z Artifact name is valid!
+2026-12-17T19:10:10.9445975Z Root directory input is valid!
+2026-12-17T19:10:11.4338826Z Uploading artifact: test-results-py3.12.zip
+2026-12-17T19:10:11.4365678Z Beginning upload of artifact content to blob storage
+2026-12-17T19:10:11.8866467Z Uploaded bytes 656
+2026-12-17T19:10:11.9769335Z Finished uploading artifact content to blob storage!
+2026-12-17T19:10:11.9770051Z SHA256 digest of uploaded artifact is fe0a1e35817953b15d27b45a86c619630065f9244338a51fb1c358be9290d48c
+2026-12-17T19:10:11.9770656Z Finalizing artifact upload
+2026-12-17T19:10:12.5761064Z Artifact test-results-py3.12 successfully finalized. Artifact ID 17154345632
+2026-12-17T19:10:12.5761926Z Artifact test-results-py3.12 has been successfully uploaded! Final size is 656 bytes. Artifact ID is 17154345632
+2026-12-17T19:10:12.5764943Z Artifact download URL: https://github.com/Vish-2569/testpulse-demo/actions/runs/50134717371/artifacts/17154345632
+2026-12-17T19:10:12.5913218Z Post job cleanup.
+2026-12-17T19:10:12.6582088Z [command]/usr/bin/git version
+2026-12-17T19:10:12.6612274Z git version 2.56.1
+2026-12-17T19:10:12.6635245Z Temporarily overriding HOME='/home/runner/work/_temp/4e017994-424e-40f6-b1de-083de5e043fc' before making global git config changes
+2026-12-17T19:10:12.6636253Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T19:10:12.6639840Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/testpulse-demo/testpulse-demo
+2026-12-17T19:10:12.6669904Z Removing SSH command configuration
+2026-12-17T19:10:12.6674615Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T19:10:12.6694614Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T19:10:12.6902031Z Removing HTTP extra header
+2026-12-17T19:10:12.6906712Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T19:10:12.6932439Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T19:10:12.7126373Z Removing includeIf entries pointing to credentials config files
+2026-12-17T19:10:12.7130785Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T19:10:12.7156361Z includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git.path
+2026-12-17T19:10:12.7159802Z includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git/worktrees/*.path
+2026-12-17T19:10:12.7160592Z includeif.gitdir:/github/workspace/.git.path
+2026-12-17T19:10:12.7161077Z includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T19:10:12.7162448Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git.path
+2026-12-17T19:10:12.7184915Z /home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:12.7196687Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git.path \/home\/runner\/work\/_temp\/git\-credentials\-5cb863e7\-27f2\-4b17\-be4a\-b860b364cce8\.config
+2026-12-17T19:10:12.7214007Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git/worktrees/*.path
+2026-12-17T19:10:12.7243180Z /home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:12.7249386Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/testpulse-demo/testpulse-demo/.git/worktrees/*.path \/home\/runner\/work\/_temp\/git\-credentials\-5cb863e7\-27f2\-4b17\-be4a\-b860b364cce8\.config
+2026-12-17T19:10:12.7267215Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path
+2026-12-17T19:10:12.7281831Z /github/runner_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:12.7287385Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \/github\/runner_temp\/git\-credentials\-5cb863e7\-27f2\-4b17\-be4a\-b860b364cce8\.config
+2026-12-17T19:10:12.7308979Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path
+2026-12-17T19:10:12.7323006Z /github/runner_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config
+2026-12-17T19:10:12.7328488Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \/github\/runner_temp\/git\-credentials\-5cb863e7\-27f2\-4b17\-be4a\-b860b364cce8\.config
+2026-12-17T19:10:12.7350136Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T19:10:12.7520350Z Removing credentials config '/home/runner/work/_temp/git-credentials-5cb863e7-27f2-4b17-be4a-b860b364cce8.config'
+2026-12-17T19:10:12.7628034Z Cleaning up orphan processes
