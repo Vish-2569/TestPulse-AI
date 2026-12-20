@@ -228,9 +228,13 @@ def test_worker_queues_clustering_only_for_new_groups(clean_db, fake_github):
         assert run_once(factory, lambda: fake_github)
         (job,) = db.scalars(clustering).all()
         assert job.payload == {"repo_id": repo.id}
+        # The new group also queued its (rules-only, AI disabled) analysis job first.
+        assert run_once(factory, lambda: fake_github)
         assert run_once(factory, lambda: fake_github)
         db.refresh(job)
         assert job.status == "done"
+        analysis = db.scalars(select(models.IngestJob).filter_by(type="analyze_group")).one()
+        assert analysis.status == "done"
 
         enqueue(db, "group_failures", {"run_id": runs[1].id})
         assert run_once(factory, lambda: fake_github)

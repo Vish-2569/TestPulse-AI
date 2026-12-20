@@ -114,8 +114,8 @@ def test_worker_syncs_repo(repo_id, clean_db, db, fake_github):
     )
     # Drain the follow-up jobs before checking for an idle worker: one ingest job per
     # completed run, one flaky-scoring job for the main-branch run, one grouping job for
-    # the failed run and one clustering job because that grouping created a new group.
-    for _ in range(5):
+    # the failed run, and one analysis job and one clustering job for its new group.
+    for _ in range(6):
         assert run_once(factory, lambda: fake_github) is True
     assert run_once(factory, lambda: fake_github) is False
 

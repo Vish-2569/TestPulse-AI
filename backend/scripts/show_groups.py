@@ -18,16 +18,10 @@ def main() -> None:
         if db.get(Repository, args.repo_id) is None:
             parser.exit(1, f"Repository {args.repo_id} is not connected\n")
         badges = analysis_badges()
+        query = select(FailureGroup, TestCase.classname, TestCase.name, *badges.columns())
+        query = badges.join(query, FailureGroup.id)
         rows = db.execute(
-            select(
-                FailureGroup,
-                TestCase.classname,
-                TestCase.name,
-                badges.c.ai_status,
-                badges.c.ai_category,
-            )
-            .outerjoin(badges, badges.c.failure_group_id == FailureGroup.id)
-            .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
+            query.outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
             .where(FailureGroup.repo_id == args.repo_id)
             .order_by(FailureGroup.occurrence_count.desc(), FailureGroup.id)
         ).all()
@@ -42,7 +36,8 @@ def main() -> None:
         )
         if not rows:
             print("No failure groups yet.")
-        for group, classname, name, status, category in rows:
+        for row in rows:
+            group, classname, name = row.FailureGroup, row.classname, row.name
             if group.kind == "test":
                 subject = f"{classname}::{name}" if classname else (name or "(deleted test)")
             else:
@@ -50,10 +45,12 @@ def main() -> None:
             first = group.first_seen_at.date() if group.first_seen_at else "-"
             last = group.last_seen_at.date() if group.last_seen_at else "-"
             cluster = group.cluster_id if group.cluster_id is not None else "-"
+            agree = {True: "yes", False: "no", None: "-"}[row.agreement]
             print(
                 f"{group.id:>5}  {group.kind:<4}  {group.occurrence_count:>4}  {first}  {last}  "
-                f"cluster={cluster}  ai_status={status or '-'}  ai_category={category or '-'}  "
-                f"{subject}  {group.title}"
+                f"cluster={cluster}  ai_status={row.ai_status or '-'}  "
+                f"ai_category={row.ai_category or '-'}  rules={row.rules_category or '-'}  "
+                f"agree={agree}  {subject}  {group.title}"
             )
 
 

@@ -9,7 +9,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg, insert
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.github_client import (
     GitHubClient,
     GitHubError,
@@ -296,9 +295,9 @@ def process_run_failures(
             _refresh_group_stats(db, group_ids)
         if updated:
             _reopen_regressions(db, updated, run.started_at or run.created_at)
-        if get_settings().AI_ENABLED:
-            for group_id in sorted(created):
-                enqueue_analysis(db, group_id)
+        # Rules categorise every new group, so this does not depend on AI_ENABLED.
+        for group_id in sorted(created):
+            enqueue_analysis(db, group_id)
         summary["groups_created"] = len(created)
         summary["groups_updated"] = len(updated)
         run.failures_processed_at = func.now()

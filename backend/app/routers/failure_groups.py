@@ -36,10 +36,16 @@ def _group_not_found() -> HTTPException:
 
 @router.get("/api/failure-groups/{group_id}/analysis", response_model=AIAnalysisOut)
 def get_analysis(group_id: int, db: Database):
-    analysis = preferred_analysis(db, group_id)
-    if analysis is None:
+    preferred = preferred_analysis(db, group_id)
+    if preferred is None:
         raise HTTPException(status_code=404, detail="No analysis for this failure group")
-    return analysis
+    return AIAnalysisOut.model_validate(preferred.row).model_copy(
+        update={
+            "fallback_reason": preferred.fallback_reason,
+            "rules_category": preferred.rules_category,
+            "agreement": preferred.agreement,
+        }
+    )
 
 
 @router.post("/api/failure-groups/{group_id}/analysis", status_code=202)

@@ -267,14 +267,21 @@ class Failure(Base):
 
 
 class AIAnalysis(Base):
-    """One validated outcome (including rejections) per group, model and prompt version."""
+    """One outcome per group, source, model and version.
+
+    source="ai": a validated model answer (including rejections) per model and prompt version.
+    source="rules": the deterministic categoriser, model="rules", prompt_version=RULES_VERSION.
+    """
 
     __tablename__ = "ai_analyses"
     __table_args__ = (
         UniqueConstraint(
             "failure_group_id", "source", "model", "prompt_version", name="uq_ai_analyses_cache"
         ),
-        CheckConstraint("source = 'ai'", name="ck_ai_analyses_source"),
+        CheckConstraint("source IN ('ai', 'rules')", name="ck_ai_analyses_source"),
+        CheckConstraint(
+            "(source = 'rules') = (rule_id IS NOT NULL)", name="ck_ai_analyses_rule_id"
+        ),
         CheckConstraint("excerpt_source IN ('junit', 'log')", name="ck_ai_analyses_excerpt_source"),
         CheckConstraint("status IN ('verified', 'weak', 'rejected')", name="ck_ai_analyses_status"),
     )
@@ -285,6 +292,7 @@ class AIAnalysis(Base):
     )
     failure_id: Mapped[int | None] = mapped_column(ForeignKey("failures.id", ondelete="SET NULL"))
     source: Mapped[str] = mapped_column(server_default="ai")
+    rule_id: Mapped[str | None]
     excerpt_source: Mapped[str]
     status: Mapped[str]
     category: Mapped[str | None]

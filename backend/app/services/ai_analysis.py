@@ -1,16 +1,20 @@
 """Run failure-group analysis and maintain its versioned PostgreSQL cache."""
 
 import hashlib
+import json
 import logging
 import re
+import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import Select, Subquery, and_, case, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.ai import prompt
+from app.ai import prompt, rules
 from app.ai.analyze import AnalysisOutcome, analyze_failure
 from app.ai.client import AIConfigError, FakeAIClient, GeminiClient, get_ai_client
 from app.ai.prompt import BuiltPrompt, ExcerptLine, FailureContext
@@ -20,6 +24,7 @@ from app.models import (
     Failure,
     FailureGroup,
     FlakyScore,
+    IngestJob,
     Job,
     Repository,
     TestCase,
@@ -37,6 +42,10 @@ class AIBudgetReached(Exception):
         super().__init__(f"AI daily budget reached until {reset_at.isoformat()}")
 
 
+USABLE_AI = ("verified", "weak")
+FallbackReason = Literal["ai_disabled", "ai_rejected", "ai_pending", "ai_failed"]
+
+
 def current_key():
     return and_(
         AIAnalysis.source == "ai",
@@ -45,31 +54,110 @@ def current_key():
     )
 
 
+def rules_key():
+    return and_(
+        AIAnalysis.source == "rules",
+        AIAnalysis.model == rules.RULES_MODEL,
+        AIAnalysis.prompt_version == rules.RULES_VERSION,
+    )
+
+
 def preferred_order():
     return current_key().desc(), AIAnalysis.updated_at.desc(), AIAnalysis.id.desc()
 
 
-def preferred_analysis(db: Session, group_id: int) -> AIAnalysis | None:
-    return db.scalar(
-        select(AIAnalysis)
-        .where(AIAnalysis.failure_group_id == group_id)
-        .order_by(*preferred_order())
+@dataclass
+class PreferredAnalysis:
+    row: AIAnalysis
+    fallback_reason: FallbackReason | None
+    rules_category: str | None
+    agreement: bool | None
+
+
+def _fallback_reason(db: Session, group_id: int, ai: AIAnalysis | None) -> FallbackReason:
+    if not get_settings().AI_ENABLED:
+        return "ai_disabled"
+    if ai is not None:
+        return "ai_rejected"
+    latest_job = db.scalar(
+        select(IngestJob.status)
+        .where(
+            IngestJob.type == "analyze_group",
+            IngestJob.payload.contains({"group_id": group_id}),
+        )
+        .order_by(IngestJob.id.desc())
         .limit(1)
     )
+    return "ai_failed" if latest_job == "failed" else "ai_pending"
 
 
-def analysis_badges():
-    """One preferred badge per group for both SQL lists and the CLI."""
-    return (
+def preferred_analysis(db: Session, group_id: int) -> PreferredAnalysis | None:
+    """The current AI answer when usable, otherwise the current rules result."""
+    rows = db.scalars(
+        select(AIAnalysis).where(
+            AIAnalysis.failure_group_id == group_id, or_(current_key(), rules_key())
+        )
+    ).all()
+    ai = next((row for row in rows if row.source == "ai"), None)
+    rules_row = next((row for row in rows if row.source == "rules"), None)
+    rules_category = rules_row.category if rules_row else None
+    if ai is not None and ai.status in USABLE_AI:
+        agreement = ai.category == rules_category if rules_row else None
+        return PreferredAnalysis(ai, None, rules_category, agreement)
+    if rules_row is None:
+        return None
+    return PreferredAnalysis(rules_row, _fallback_reason(db, group_id, ai), rules_category, None)
+
+
+@dataclass(frozen=True)
+class AnalysisBadges:
+    """Per-group badge columns for SQL lists and the CLI, joined without per-group queries."""
+
+    ai: Subquery
+    rules: Subquery
+
+    def join(self, query: Select, group_id) -> Select:
+        return query.outerjoin(self.ai, self.ai.c.failure_group_id == group_id).outerjoin(
+            self.rules, self.rules.c.failure_group_id == group_id
+        )
+
+    def columns(self) -> list:
+        ai, rules_row = self.ai.c, self.rules.c
+        usable = and_(ai.is_current, ai.status.in_(USABLE_AI))
+        has_rules = rules_row.failure_group_id.is_not(None)
+        return [
+            ai.status.label("ai_status"),
+            ai.category.label("ai_category"),
+            case((usable, ai.category), else_=rules_row.category).label("category"),
+            case((usable, "ai"), (has_rules, "rules"), else_=None).label("category_source"),
+            rules_row.category.label("rules_category"),
+            case((and_(usable, has_rules), ai.category == rules_row.category), else_=None).label(
+                "agreement"
+            ),
+        ]
+
+
+def analysis_badges() -> AnalysisBadges:
+    # The AI badge keeps showing the newest AI row, current or not, as before.
+    ai = (
         select(
             AIAnalysis.failure_group_id,
-            AIAnalysis.status.label("ai_status"),
-            AIAnalysis.category.label("ai_category"),
+            AIAnalysis.status,
+            AIAnalysis.category,
+            current_key().label("is_current"),
         )
+        .where(AIAnalysis.source == "ai")
         .distinct(AIAnalysis.failure_group_id)
         .order_by(AIAnalysis.failure_group_id, *preferred_order())
-        .subquery()
+        .subquery("ai_badge")
     )
+    # The unique cache key allows at most one current rules row per group.
+    rules_badge = (
+        select(AIAnalysis.failure_group_id, AIAnalysis.category)
+        .where(rules_key())
+        .subquery("rules_badge")
+    )
+    return AnalysisBadges(ai, rules_badge)
 
 
 def _excerpt(text: str) -> list[ExcerptLine]:
@@ -115,7 +203,62 @@ def build_context(db: Session, group: FailureGroup, failure: Failure) -> Failure
 
 
 def _today(start: datetime):
-    return or_(AIAnalysis.created_at >= start, AIAnalysis.updated_at >= start)
+    # Rules rows never spend AI calls; keep them out of the budget explicitly.
+    return and_(
+        AIAnalysis.source == "ai",
+        or_(AIAnalysis.created_at >= start, AIAnalysis.updated_at >= start),
+    )
+
+
+def _store_rules(db: Session, group: FailureGroup, failure: Failure) -> None:
+    """Categorise once per group and RULES_VERSION; commit so AI errors cannot undo it."""
+    cached = db.scalar(
+        select(AIAnalysis.id).where(AIAnalysis.failure_group_id == group.id, rules_key())
+    )
+    if cached is not None:
+        return
+    context = build_context(db, group, failure)
+    started = time.perf_counter()
+    result = rules.categorise(context)
+    latency_ms = round((time.perf_counter() - started) * 1000)
+    inputs = json.dumps(
+        [
+            rules.RULES_VERSION,
+            context.error_message,
+            context.flaky_state,
+            [[line.number, line.text] for line in context.excerpt],
+        ]
+    )
+    db.execute(
+        insert(AIAnalysis)
+        .values(
+            failure_group_id=group.id,
+            failure_id=failure.id,
+            source="rules",
+            rule_id=result.rule_id,
+            excerpt_source=failure.source,
+            status=result.status,
+            category=result.category,
+            summary=result.summary,
+            likely_cause=f"Matched rule {result.rule_id}",
+            next_step=result.next_step,
+            evidence_lines=result.evidence_lines,
+            evidence_text=result.evidence_text,
+            model_confidence=None,
+            warnings=[],
+            errors=[],
+            attempts=0,
+            model=rules.RULES_MODEL,
+            prompt_version=rules.RULES_VERSION,
+            prompt_hash=hashlib.sha256(inputs.encode()).hexdigest(),
+            input_tokens=None,
+            output_tokens=None,
+            latency_ms=latency_ms,
+        )
+        .on_conflict_do_nothing(constraint="uq_ai_analyses_cache")
+    )
+    db.commit()
+    logger.info("Rules group_id=%s rule=%s status=%s", group.id, result.rule_id, result.status)
 
 
 def _store(
@@ -165,25 +308,34 @@ def _store(
     db.execute(stmt)
 
 
+def _latest_failure(db: Session, group_id: int, *, with_excerpt: bool) -> Failure | None:
+    query = (
+        select(Failure)
+        .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
+        .where(Failure.group_id == group_id)
+    )
+    if with_excerpt:
+        query = query.where(Failure.excerpt.op("~")(r"\S"))
+    return db.scalar(query.order_by(WorkflowRun.created_at.desc(), Failure.id.desc()).limit(1))
+
+
 def analyze_group(
     db: Session, payload: dict, ai_client_factory: AIClientFactory | None = None
 ) -> None:
     settings = get_settings()
     group_id = payload["group_id"]
     force = payload.get("force", False)
-    if not settings.AI_ENABLED:
-        logger.info("AI disabled; skipping group %s", group_id)
-        return
     group = db.get(FailureGroup, group_id)
-    failure = db.scalar(
-        select(Failure)
-        .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
-        .where(Failure.group_id == group_id, Failure.excerpt.op("~")(r"\S"))
-        .order_by(WorkflowRun.created_at.desc(), Failure.id.desc())
-        .limit(1)
-    )
+    failure = _latest_failure(db, group_id, with_excerpt=True) if group else None
+    # Rules first and always, even for an empty excerpt (it becomes a weak "unknown").
+    target = failure or (_latest_failure(db, group_id, with_excerpt=False) if group else None)
+    if group is not None and target is not None:
+        _store_rules(db, group, target)
+    if not settings.AI_ENABLED:
+        logger.info("AI disabled; group %s categorised by rules only", group_id)
+        return
     if group is None or failure is None:
-        logger.info("Group %s missing or has no excerpt; skipping analysis", group_id)
+        logger.info("Group %s missing or has no excerpt; skipping AI analysis", group_id)
         return
 
     # Serialize AI spending across workers, without locking unrelated queue or group rows.

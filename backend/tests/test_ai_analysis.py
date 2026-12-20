@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import worker
-from app.ai import prompt
+from app.ai import prompt, rules
 from app.ai.client import AIConfigError, AIResult, AIUnavailable, FakeAIClient
 from app.ai.schema import AnalysisOut
 from app.config import get_settings
@@ -56,8 +56,18 @@ def jobs(db):
     ).all()
 
 
-def analyses(db):
-    return db.scalars(select(AIAnalysis).order_by(AIAnalysis.id)).all()
+def analyses(db, source="ai"):
+    query = select(AIAnalysis).where(AIAnalysis.source == source).order_by(AIAnalysis.id)
+    return db.scalars(query).all()
+
+
+def rules_row(db):
+    (row,) = analyses(db, "rules")
+    return row
+
+
+def analysis_api(client, group):
+    return client.get(f"/api/failure-groups/{group.id}/analysis").json()
 
 
 def answer(line=1, summary="Inventory sync timed out"):
@@ -99,10 +109,122 @@ def test_only_new_groups_enqueue_and_regression_does_not(scenario):
     assert len(jobs(db)) == 1 and job.status == "done"
 
 
-def test_disabled_grouping_queues_nothing(scenario, settings):
+def test_new_group_enqueues_analysis_even_when_ai_disabled(scenario, settings):
     settings.AI_ENABLED = False
-    fail(scenario)
-    assert not jobs(scenario.db)
+    group = fail(scenario)
+    (job,) = jobs(scenario.db)
+    assert job.payload == {"group_id": group.id, "force": False}
+    fail(scenario)  # A repeat occurrence of the same group queues nothing new.
+    assert len(jobs(scenario.db)) == 1
+
+
+def test_ai_disabled_stores_rules_row_without_ai_calls(scenario, settings, client):
+    settings.AI_ENABLED = False
+    group = fail(scenario)
+    failure = scenario.failures()[0]
+    fake = FakeAIClient(analysis=answer())
+    assert process(scenario, fake).status == "done"
+    assert fake.calls == 0 and not analyses(scenario.db)
+    row = rules_row(scenario.db)
+    assert (row.failure_group_id, row.failure_id, row.excerpt_source) == (
+        group.id,
+        failure.id,
+        "junit",
+    )
+    assert (row.source, row.model, row.prompt_version) == ("rules", "rules", rules.RULES_VERSION)
+    assert (row.rule_id, row.category, row.status) == ("timeout", "timeout", "verified")
+    assert row.likely_cause == "Matched rule timeout" and row.model_confidence is None
+    assert row.evidence_lines == [1] and row.evidence_text == {"1": MESSAGE}
+    assert row.summary == f"tests.test_cart::test_inventory exceeded a time limit: {MESSAGE}"
+    assert row.attempts == 0 and row.input_tokens is row.output_tokens is None
+    assert len(row.prompt_hash) == 64 and row.warnings == row.errors == []
+    data = analysis_api(client, group)
+    assert (data["source"], data["fallback_reason"], data["rule_id"]) == (
+        "rules",
+        "ai_disabled",
+        "timeout",
+    )
+    assert (data["category"], data["rules_category"], data["agreement"]) == (
+        "timeout",
+        "timeout",
+        None,
+    )
+    assert data["evidence"] == [{"line": 1, "text": MESSAGE}]
+    assert data["model"] == "rules" and data["prompt_version"] == "r1"
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    assert (item["category"], item["category_source"]) == ("timeout", "rules")
+    assert item["ai_status"] is item["ai_category"] is None
+
+
+def test_ai_rejected_falls_back_to_rules(scenario, client):
+    group = fail(scenario)
+    process(scenario, FakeAIClient(analysis=answer(999)))
+    assert analyses(scenario.db)[0].status == "rejected"
+    data = analysis_api(client, group)
+    assert (data["source"], data["fallback_reason"], data["status"]) == (
+        "rules",
+        "ai_rejected",
+        "verified",
+    )
+    assert (data["category"], data["rules_category"], data["agreement"]) == (
+        "timeout",
+        "timeout",
+        None,
+    )
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    assert (item["ai_status"], item["ai_category"]) == ("rejected", None)
+    assert (item["category"], item["category_source"]) == ("timeout", "rules")
+
+
+def test_ai_unavailable_keeps_rules_row_pending_then_failed(scenario, client):
+    group = fail(scenario)
+    fake = FakeAIClient(error=AIUnavailable("service down"))
+    job = process(scenario, fake)
+    assert job.status == "queued" and not analyses(scenario.db)
+    stored = rules_row(scenario.db)
+    data = analysis_api(client, group)
+    assert (data["source"], data["fallback_reason"]) == ("rules", "ai_pending")
+    # Final attempt: the retry fails permanently, and the rules row is still the same one.
+    job.max_attempts = job.attempts + 1
+    job.run_after = datetime.now(UTC)
+    scenario.db.commit()
+    assert process(scenario, fake).status == "failed" and fake.calls == 2
+    assert rules_row(scenario.db).id == stored.id and not analyses(scenario.db)
+    assert analysis_api(client, group)["fallback_reason"] == "ai_failed"
+
+
+@pytest.mark.parametrize("category,agreement", [("timeout", True), ("test_assertion", False)])
+def test_verified_ai_is_preferred_with_agreement(scenario, client, category, agreement):
+    group = fail(scenario)
+    process(scenario, FakeAIClient(analysis=answer().model_copy(update={"category": category})))
+    assert analyses(scenario.db)[0].status == "verified"
+    data = analysis_api(client, group)
+    assert (data["source"], data["rule_id"], data["fallback_reason"]) == ("ai", None, None)
+    assert (data["category"], data["rules_category"], data["agreement"]) == (
+        category,
+        "timeout",
+        agreement,
+    )
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    assert (item["category"], item["category_source"]) == (category, "ai")
+
+
+def test_job_twice_computes_rules_once_and_ai_once(scenario, monkeypatch):
+    group = fail(scenario)
+    calls = []
+    categorise = rules.categorise
+
+    def counting(ctx):
+        calls.append(ctx)
+        return categorise(ctx)
+
+    monkeypatch.setattr(ai_analysis.rules, "categorise", counting)
+    fake = FakeAIClient(analysis=answer())
+    process(scenario, fake)
+    refresh(scenario, group)
+    assert process(scenario, fake).status == "done"
+    assert len(calls) == fake.calls == 1
+    assert len(analyses(scenario.db)) == len(analyses(scenario.db, "rules")) == 1
 
 
 def test_verified_outcome_and_cache(scenario):
@@ -161,8 +283,15 @@ def test_model_and_prompt_version_invalidate_cache_and_api_prefers_current(
     ]
     monkeypatch.setattr(prompt, "PROMPT_VERSION", "v1")
     assert client.get(endpoint).json()["prompt_version"] == "v1"
+    # Only the current model and prompt count; older AI rows give way to the rules row.
     settings.GEMINI_MODEL = "no-cache-yet"
-    assert client.get(endpoint).json()["prompt_version"] == "v2"
+    data = client.get(endpoint).json()
+    assert (data["source"], data["prompt_version"], data["fallback_reason"]) == (
+        "rules",
+        rules.RULES_VERSION,
+        "ai_pending",
+    )
+    assert len(analyses(scenario.db, "rules")) == 1
 
 
 def test_force_updates_existing_row_and_preserves_daily_spend(scenario):
@@ -194,6 +323,7 @@ def test_worker_errors_retry_or_stop_without_logging_secrets(
     job = process(scenario, fake)
     assert job.status == status and job.attempts == fake.calls == 1
     assert job.locked_at is None and not analyses(scenario.db)
+    assert rules_row(scenario.db).category == "timeout"
     if status == "queued":
         assert job.run_after > datetime.now(UTC) and job.finished_at is None
     else:
@@ -252,6 +382,8 @@ def test_budget_defers_without_charging_queue_attempt(scenario, settings):
     assert job.status == "queued" and job.run_after == tomorrow
     assert job.locked_at is None and job.attempts == fake.calls == 0
     assert len(analyses(scenario.db)) == 1
+    # Deferral never blocks the rules row, and rules rows never spend the AI budget.
+    assert len(analyses(scenario.db, "rules")) == 2
 
 
 def test_last_budget_slot_cannot_be_spent_twice(scenario, settings):
@@ -277,6 +409,7 @@ def test_racing_handlers_share_one_call_and_row(scenario, clean_db):
         for task in tasks:
             task.result(timeout=15)
     assert fake.calls == 1 and len(analyses(scenario.db)) == 1
+    assert len(analyses(scenario.db, "rules")) == 1
 
 
 def test_context_and_latest_nonempty_occurrence(scenario):
@@ -325,6 +458,14 @@ def test_no_excerpt_finishes_without_call(scenario):
     fake = FakeAIClient(analysis=answer())
     assert process(scenario, fake).status == "done"
     assert not analyses(scenario.db) and fake.calls == 0
+    # Every group still gets a category, even with nothing to cite.
+    row = rules_row(scenario.db)
+    assert (row.category, row.rule_id, row.status, row.evidence_lines) == (
+        "unknown",
+        "unknown",
+        "weak",
+        [],
+    )
 
 
 def test_api_manual_request_dedupes_and_returns_evidence(scenario, settings, client):
@@ -349,9 +490,11 @@ def test_api_manual_request_dedupes_and_returns_evidence(scenario, settings, cli
     assert data["excerpt_source"] == "junit"
     assert data["evidence"] == [{"line": 1, "text": MESSAGE}]
     assert data["status"] == "verified" and data["model_confidence"] == 0.85
+    assert (data["source"], data["rules_category"], data["agreement"]) == ("ai", "timeout", True)
     assert "prompt_hash" not in data
     (item,) = client.get(listing).json()
     assert (item["ai_status"], item["ai_category"]) == ("verified", "timeout")
+    assert (item["category"], item["category_source"]) == ("timeout", "ai")
     settings.AI_ENABLED = False
     assert client.post(path).status_code == 409 and client.get(path).status_code == 200
 
@@ -360,19 +503,46 @@ def test_scripts_use_cache_and_respect_dry_run(scenario, settings, clean_db, mon
     factory = sessionmaker(clean_db)
     monkeypatch.setattr(analyze_groups, "SessionLocal", factory)
     monkeypatch.setattr(show_groups, "SessionLocal", factory)
+    db = scenario.db
+    fake = FakeAIClient(analysis=answer())
     cached = fail(scenario)
-    process(scenario, FakeAIClient(analysis=answer()))
-    settings.AI_ENABLED = False
+    process(scenario, fake)
+    # A group analysed before rules existed: it has an AI row but no rules row.
+    legacy = fail(scenario, name="test_legacy")
+    process(scenario, fake)
+    db.delete(next(row for row in analyses(db, "rules") if row.failure_group_id == legacy.id))
+    # A group whose automatic job was lost: no rows and no active job.
     missing = fail(scenario, name="test_new")
-    with pytest.raises(SystemExit):
-        analyze_groups.main([])
+    db.delete(jobs(db)[-1])
+    db.commit()
+    capsys.readouterr()
+
+    settings.AI_ENABLED = False
+    analyze_groups.main(["--dry-run"])
+    out = capsys.readouterr().out
+    assert "rules categoriser only" in out
+    assert f"group_id={legacy.id}" in out and f"group_id={missing.id}" in out
+    assert f"group_id={cached.id}" not in out and len(jobs(db)) == 2
+    analyze_groups.main(["--limit", "1"])
+    analyze_groups.main([])
+    analyze_groups.main([])
+    assert [job.payload["group_id"] for job in jobs(db)] == [
+        cached.id,
+        legacy.id,
+        legacy.id,
+        missing.id,
+    ]
+    process(scenario, fake)
+    process(scenario, fake)
+    assert fake.calls == 2 and len(analyses(db, "rules")) == 3
+    capsys.readouterr()
+
     settings.AI_ENABLED = True
-    analyze_groups.main(["--dry-run", "--limit", "1"])
-    assert f"group_id={missing.id}" in capsys.readouterr().out
-    assert len(jobs(scenario.db)) == 1
-    analyze_groups.main([])
-    analyze_groups.main([])
-    assert [job.payload["group_id"] for job in jobs(scenario.db)] == [cached.id, missing.id]
+    analyze_groups.main(["--dry-run"])
+    out = capsys.readouterr().out
+    assert f"group_id={missing.id}" in out and f"group_id={legacy.id}" not in out
     monkeypatch.setattr(sys, "argv", ["show_groups", str(cached.repo_id)])
     show_groups.main()
-    assert "ai_status=verified  ai_category=timeout" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "ai_status=verified  ai_category=timeout  rules=timeout  agree=yes" in out
+    assert "ai_status=-  ai_category=-  rules=timeout  agree=-  tests.test_cart::test_new" in out

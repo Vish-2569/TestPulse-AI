@@ -64,13 +64,12 @@ def _groups_query(branch: str | None = None) -> tuple[Select, object]:
             FailureGroup.reopened_count,
             func.coalesce(stats.c.branches, []).label("branches"),
             IS_NEW.label("is_new"),
-            badges.c.ai_status,
-            badges.c.ai_category,
+            *badges.columns(),
         )
         .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
         .outerjoin(stats, stats.c.group_id == FailureGroup.id)
-        .outerjoin(badges, badges.c.failure_group_id == FailureGroup.id)
     )
+    query = badges.join(query, FailureGroup.id)
     if branch is not None:
         query = query.where(stats.c.branch_count > 0)
     return query, occurrences

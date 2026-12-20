@@ -204,6 +204,8 @@ class TestHistoryOut(BaseModel):
 
 GroupStatus = Literal["open", "resolved"]
 AIStatus = Literal["verified", "weak", "rejected"]
+AnalysisSource = Literal["ai", "rules"]
+FallbackReason = Literal["ai_disabled", "ai_rejected", "ai_pending", "ai_failed"]
 
 
 class EvidenceOut(BaseModel):
@@ -214,6 +216,8 @@ class EvidenceOut(BaseModel):
 class AIAnalysisOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
+    source: AnalysisSource
+    rule_id: str | None
     status: AIStatus
     excerpt_source: Literal["junit", "log"]
     category: str | None
@@ -229,6 +233,11 @@ class AIAnalysisOut(BaseModel):
     output_tokens: int | None
     latency_ms: int
     created_at: datetime
+    # Set only when the rules result is returned instead of an AI answer.
+    fallback_reason: FallbackReason | None = None
+    rules_category: str | None = None
+    # AI category == rules category; None without a usable AI answer or a rules result.
+    agreement: bool | None = None
 
 
 class FailureGroupOut(BaseModel):
@@ -248,6 +257,9 @@ class FailureGroupOut(BaseModel):
     is_new: bool
     ai_status: AIStatus | None
     ai_category: str | None
+    # From the preferred analysis: a usable current AI answer, else the rules result.
+    category: str | None
+    category_source: AnalysisSource | None
 
 
 class FailureGroupSummaryOut(BaseModel):
