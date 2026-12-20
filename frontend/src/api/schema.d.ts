@@ -164,15 +164,18 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/repos/{repo_id}/flaky": {
+    "/api/repos/{repo_id}/flaky-tests": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Flaky */
-        get: operations["list_flaky_api_repos__repo_id__flaky_get"];
+        /**
+         * List Flaky Tests
+         * @description Stored flakiness scores; every sort is descending. Absent tests have no default-branch runs.
+         */
+        get: operations["list_flaky_tests_api_repos__repo_id__flaky_tests_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -344,7 +347,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Test */
+        /**
+         * Get Test
+         * @description Statistics over `branch` (all branches if omitted); the evidence always uses the
+         *     scorer's window on the default branch.
+         */
         get: operations["get_test_api_tests__test_case_id__get"];
         put?: never;
         post?: never;
@@ -361,7 +368,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Test History */
+        /**
+         * Get Test History
+         * @description Newest first, one item per result (each variant of a run is its own item).
+         */
         get: operations["get_test_history_api_tests__test_case_id__history_get"];
         put?: never;
         post?: never;
@@ -458,6 +468,31 @@ export interface components {
             line: number;
             /** Text */
             text: string;
+        };
+        /** EvidenceResultOut */
+        EvidenceResultOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "failed" | "error" | "skipped";
+            /** Variant */
+            variant: string;
+        };
+        /** EvidenceRunOut */
+        EvidenceRunOut: {
+            /** Failed */
+            failed: boolean;
+            /** Github Run Id */
+            github_run_id: number;
+            /** Html Url */
+            html_url: string;
+            /** Results */
+            results: components["schemas"]["EvidenceResultOut"][];
+            /** Run Id */
+            run_id: number;
+            /** Run Number */
+            run_number: number | null;
         };
         /** FailureGroupDetailOut */
         FailureGroupDetailOut: {
@@ -656,6 +691,34 @@ export interface components {
             /** Total */
             total: number;
         };
+        /**
+         * FlakyEvidenceOut
+         * @description The scorer's inputs and verdict, recomputed now on the default branch's scoring window.
+         */
+        FlakyEvidenceOut: {
+            /** Branch */
+            branch: string;
+            /** Failures */
+            failures: number;
+            /** Flip Rate */
+            flip_rate: number | null;
+            /** Flips */
+            flips: number;
+            /** Reasons */
+            reasons: string[];
+            /** Runs */
+            runs: number;
+            /** Same Commit */
+            same_commit: components["schemas"]["SameCommitOut"][];
+            /** Score */
+            score: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "flaky" | "failing" | "stable" | "insufficient_data";
+            thresholds: components["schemas"]["FlakyThresholdsOut"];
+        };
         /** FlakyScoreOut */
         FlakyScoreOut: {
             /**
@@ -706,44 +769,68 @@ export interface components {
             /** Stable */
             stable: number;
         };
-        /** FlakyTestOut */
-        FlakyTestOut: {
+        /** FlakyTestItemOut */
+        FlakyTestItemOut: {
             /** Classname */
             classname: string;
-            /**
-             * Computed At
-             * Format: date-time
-             */
-            computed_at: string;
+            /** Failure Group Id */
+            failure_group_id: number | null;
+            /** Failure Rate */
+            failure_rate: number | null;
             /** Failures */
             failures: number;
             /** File */
             file: string | null;
-            /** Flaky Commits */
-            flaky_commits: string[];
             /** Flip Rate */
             flip_rate: number | null;
             /** Flips */
             flips: number;
-            /** Is Flaky */
-            is_flaky: boolean;
+            /** Last Failure At */
+            last_failure_at: string | null;
             /** Name */
             name: string;
-            /** Reasons */
-            reasons: string[];
-            /** Runs Considered */
-            runs_considered: number;
-            /** Same Commit Flaky Count */
-            same_commit_flaky_count: number;
+            /** Runs */
+            runs: number;
             /** Score */
             score: number;
+            /**
+             * Scored At
+             * Format: date-time
+             */
+            scored_at: string;
             /**
              * State
              * @enum {string}
              */
             state: "flaky" | "failing" | "stable" | "insufficient_data";
-            /** Test Case Id */
-            test_case_id: number;
+            /** Test Id */
+            test_id: number;
+        };
+        /** FlakyTestPageOut */
+        FlakyTestPageOut: {
+            /** Items */
+            items: components["schemas"]["FlakyTestItemOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** FlakyThresholdsOut */
+        FlakyThresholdsOut: {
+            /** Failing Streak */
+            failing_streak: number;
+            /** Min Failures */
+            min_failures: number;
+            /** Min Flip Rate */
+            min_flip_rate: number;
+            /** Min Flips */
+            min_flips: number;
+            /** Min Runs */
+            min_runs: number;
+            /** Window Runs */
+            window_runs: number;
         };
         /** GroupFlakyOut */
         GroupFlakyOut: {
@@ -1028,6 +1115,21 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** SameCommitOut */
+        SameCommitOut: {
+            /** Failed */
+            failed: number;
+            /** Passed */
+            passed: number;
+            /** Run Numbers */
+            run_numbers: (number | null)[];
+            /** Runs */
+            runs: components["schemas"]["EvidenceRunOut"][];
+            /** Sha */
+            sha: string;
+            /** Short Sha */
+            short_sha: string;
+        };
         /** SummaryAIOut */
         SummaryAIOut: {
             /** Agreement Rate */
@@ -1119,11 +1221,16 @@ export interface components {
             classname: string;
             /** Error */
             error: number;
+            evidence: components["schemas"]["FlakyEvidenceOut"];
             /** Failed */
             failed: number;
+            /** Failure Group Id */
+            failure_group_id: number | null;
             /** File */
             file: string | null;
             flaky?: components["schemas"]["FlakyScoreOut"] | null;
+            /** Full Name */
+            full_name: string;
             /** Last Failed At */
             last_failed_at: string | null;
             /** Last Run At */
@@ -1140,6 +1247,9 @@ export interface components {
             pass_rate: number | null;
             /** Passed */
             passed: number;
+            repo: components["schemas"]["TestRepoOut"];
+            /** Run Count */
+            run_count: number;
             /** Skipped */
             skipped: number;
             /** Test Case Id */
@@ -1161,6 +1271,10 @@ export interface components {
             head_branch: string | null;
             /** Head Sha */
             head_sha: string;
+            /** Html Url */
+            html_url: string;
+            /** Run Attempt */
+            run_attempt: number;
             /**
              * Run Created At
              * Format: date-time
@@ -1168,6 +1282,12 @@ export interface components {
             run_created_at: string;
             /** Run Id */
             run_id: number;
+            /** Run Number */
+            run_number: number | null;
+            /** Short Sha */
+            short_sha: string;
+            /** Started At */
+            started_at: string | null;
             /**
              * Status
              * @enum {string}
@@ -1175,6 +1295,17 @@ export interface components {
             status: "passed" | "failed" | "error" | "skipped";
             /** Variant */
             variant: string;
+        };
+        /** TestRepoOut */
+        TestRepoOut: {
+            /** Default Branch */
+            default_branch: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Owner */
+            owner: string;
         };
         /** TestStatsOut */
         TestStatsOut: {
@@ -1684,13 +1815,16 @@ export interface operations {
             };
         };
     };
-    list_flaky_api_repos__repo_id__flaky_get: {
+    list_flaky_tests_api_repos__repo_id__flaky_tests_get: {
         parameters: {
             query?: {
                 state?: "flaky" | "failing" | "stable" | "insufficient_data" | "all";
+                /** @description Search the test name */
+                q?: string | null;
+                sort?: "score" | "failure_rate" | "last_failure";
                 include_absent?: boolean;
-                limit?: number;
-                offset?: number;
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path: {
@@ -1706,7 +1840,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FlakyTestOut"][];
+                    "application/json": components["schemas"]["FlakyTestPageOut"];
                 };
             };
             /** @description Validation Error */
@@ -2055,6 +2189,7 @@ export interface operations {
     get_test_history_api_tests__test_case_id__history_get: {
         parameters: {
             query?: {
+                /** @description Defaults to the repository's default branch */
                 branch?: string | null;
                 limit?: number;
                 offset?: number;

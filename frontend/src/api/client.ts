@@ -20,6 +20,13 @@ export type FailureGroupQuery = NonNullable<
   paths['/api/repos/{repo_id}/failure-groups']['get']['parameters']['query']
 >
 export type Category = NonNullable<FailureGroupQuery['category']>
+export type FlakyTest = components['schemas']['FlakyTestItemOut']
+export type FlakyTestPage = components['schemas']['FlakyTestPageOut']
+export type FlakyState = FlakyTest['state']
+export type FlakyTestQuery = NonNullable<paths['/api/repos/{repo_id}/flaky-tests']['get']['parameters']['query']>
+export type TestDetail = components['schemas']['TestDetailOut']
+export type FlakyEvidence = components['schemas']['FlakyEvidenceOut']
+export type TestHistoryItem = components['schemas']['TestHistoryOut']
 
 export type ApiErrorKind = 'http' | 'network' | 'timeout'
 
@@ -119,7 +126,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 }
 
-function queryString(params: Record<string, string | number | null | undefined>): string {
+function queryString(params: Record<string, string | number | boolean | null | undefined>): string {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
@@ -151,5 +158,15 @@ export const api = {
       request<AnalysisQueued>(`/failure-groups/${groupId}/analysis`, { method: 'POST' }),
     setStatus: (groupId: number, status: GroupStatus) =>
       request<FailureGroup>(`/failure-groups/${groupId}`, { method: 'PATCH', body: { status } }),
+  },
+  flakyTests: {
+    list: (repoId: number, query: FlakyTestQuery, signal?: AbortSignal) =>
+      request<FlakyTestPage>(`/repos/${repoId}/flaky-tests${queryString(query)}`, { signal }),
+  },
+  tests: {
+    detail: (testId: number, branch: string | undefined, signal?: AbortSignal) =>
+      request<TestDetail>(`/tests/${testId}${queryString({ branch })}`, { signal }),
+    history: (testId: number, limit: number, signal?: AbortSignal) =>
+      request<TestHistoryItem[]>(`/tests/${testId}/history${queryString({ limit })}`, { signal }),
   },
 }

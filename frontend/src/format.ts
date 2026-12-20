@@ -15,6 +15,16 @@ export function formatDuration(seconds: number | null | undefined): string {
   return rest ? `${minutes}m ${rest}s` : `${minutes}m`
 }
 
+/** Test durations: 3 → "< 0.01 s", 40 → "0.04 s", 1500 → "1.5 s", 75000 → "1m 15s". */
+export function formatTestDuration(ms: number | null | undefined): string {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return MISSING
+  // Fast unit tests often report 0–5 ms; "0.00 s" would read as "did not run".
+  if (ms < 5) return '< 0.01 s'
+  if (ms < 1000) return `${(ms / 1000).toFixed(2)} s`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`
+  return formatDuration(ms / 1000)
+}
+
 /** 0.666 → "67%"; digits adds decimals: (0.6667, 1) → "66.7%". */
 export function formatPercent(ratio: number | null | undefined, digits = 0): string {
   if (ratio == null || !Number.isFinite(ratio)) return MISSING

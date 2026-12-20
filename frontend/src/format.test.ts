@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { formatDay, formatDuration, formatPercent, formatTimeAgo, MISSING } from './format'
+import { formatDay, formatDuration, formatPercent, formatTestDuration, formatTimeAgo, MISSING } from './format'
 
 describe('formatDuration', () => {
   test.each([
@@ -59,3 +59,17 @@ test('formatDay uses the UTC calendar day', () => {
   expect(formatDay('2026-12-14')).toBe('14 Dec')
   expect(formatDay('2026-01-01')).toBe('1 Jan')
 })
+
+test.each([
+  [40, '0.04 s'],
+  [5, '0.01 s'],
+  [3, '< 0.01 s'],
+  [0, '< 0.01 s'],
+  [999, '1.00 s'],
+  [1500, '1.5 s'],
+  [75_000, '1m 15s'],
+  [null, MISSING],
+])('formatTestDuration(%s) → %s', (ms, expected) => {
+  expect(formatTestDuration(ms)).toBe(expected)
+})
+

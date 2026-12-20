@@ -8,6 +8,13 @@ export const queryKeys = {
     /** Every window of one repository's summary, for invalidation. */
     summaries: (repoId: number) => ['repos', repoId, 'summary'] as const,
   },
+  flakyTests: {
+    list: (repoId: number, query: object) => ['flaky-tests', 'list', repoId, query] as const,
+  },
+  tests: {
+    detail: (testId: number, branch?: string) => ['tests', 'detail', testId, branch ?? null] as const,
+    history: (testId: number, limit: number) => ['tests', 'history', testId, limit] as const,
+  },
   failureGroups: {
     all: ['failure-groups'] as const,
     list: (repoId: number, query: object) => ['failure-groups', 'list', repoId, query] as const,

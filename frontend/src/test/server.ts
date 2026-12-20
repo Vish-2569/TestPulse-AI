@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw/http'
 import { setupServer } from 'msw/node'
 import type { Health, Repo } from '../api/client'
 import { failureHandlers } from './failureFixtures'
+import { flakyHandlers } from './flakyFixtures'
 import { summaryFixture } from './fixtures'
 
 export const repos: Repo[] = [
@@ -33,6 +34,7 @@ export const defaultHandlers = [
     return HttpResponse.json(summaryFixture(days, { repo_id: Number(params.repoId) }))
   }),
   ...failureHandlers,
+  ...flakyHandlers,
 ]
 
 /** No real backend: any request without a handler fails the test. */

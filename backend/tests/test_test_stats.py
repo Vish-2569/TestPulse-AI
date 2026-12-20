@@ -175,10 +175,9 @@ def test_limit_and_offset(client, seeded):
 
 def test_history(client, seeded):
     url = f"/api/tests/{seeded.case_ids[FLAKY]}/history"
+    # The repository's default branch (main) unless ?branch= is given; newest first.
     rows = client.get(url).json()
     assert [(row["run_id"], row["variant"], row["status"]) for row in rows] == [
-        (seeded.run_ids[4], V11, "error"),
-        (seeded.run_ids[4], V12, "passed"),
         (seeded.run_ids[3], V11, "failed"),
         (seeded.run_ids[3], V12, "passed"),
         (seeded.run_ids[2], V11, "passed"),
@@ -186,23 +185,28 @@ def test_history(client, seeded):
         (seeded.run_ids[1], V11, "passed"),
         (seeded.run_ids[1], V12, "failed"),
     ]
-    newest = rows[0]
-    assert newest["github_run_id"] == 1004
-    assert newest["head_branch"] == "scenario/x"
-    assert newest["head_sha"] == f"{4:040x}"
-    assert parse(newest["run_created_at"]) == when(4)
-    assert newest["failure_type"] == "RuntimeError"
+    assert {row["head_branch"] for row in rows} == {"main"}
     assert rows[-1]["failure_message"] == "x" * 500
+    newest = rows[0]
+    assert newest["short_sha"] == newest["head_sha"][:7] == f"{3:040x}"[:7]
+    assert newest["html_url"].endswith(f"/actions/runs/{newest['github_run_id']}")
+    assert newest["run_number"] is None and newest["run_attempt"] == 1
+
+    other = client.get(url, params={"branch": "scenario/x"}).json()
+    assert [(row["run_id"], row["variant"], row["status"]) for row in other] == [
+        (seeded.run_ids[4], V11, "error"),
+        (seeded.run_ids[4], V12, "passed"),
+    ]
+    assert other[0]["github_run_id"] == 1004 and other[0]["head_branch"] == "scenario/x"
+    assert parse(other[0]["run_created_at"]) == when(4)
+    assert other[0]["failure_type"] == "RuntimeError"
 
     page = client.get(url, params={"limit": 2, "offset": 2}).json()
     assert [(row["run_id"], row["variant"]) for row in page] == [
-        (seeded.run_ids[3], V11),
-        (seeded.run_ids[3], V12),
+        (seeded.run_ids[2], V11),
+        (seeded.run_ids[2], V12),
     ]
-    main = client.get(url, params={"branch": "main"}).json()
-    assert len(main) == 6
-    assert {row["head_branch"] for row in main} == {"main"}
-    assert main[0]["run_id"] == seeded.run_ids[3]
+    assert len(client.get(url, params={"limit": 3}).json()) == 3
     assert client.get(url, params={"limit": 201}).status_code == 422
 
 

@@ -71,9 +71,9 @@ def seeded(clean_db):
 
 
 def listed(client, seeded, **params):
-    response = client.get(f"/api/repos/{seeded.repo_id}/flaky", params=params)
+    response = client.get(f"/api/repos/{seeded.repo_id}/flaky-tests", params=params)
     assert response.status_code == 200
-    return [row["test_case_id"] for row in response.json()]
+    return [row["test_id"] for row in response.json()["items"]]
 
 
 def ids(seeded, *keys):
@@ -81,29 +81,30 @@ def ids(seeded, *keys):
 
 
 def test_default_lists_flaky_by_score_then_failures(client, seeded):
-    response = client.get(f"/api/repos/{seeded.repo_id}/flaky")
-    rows = response.json()
-    assert [row["test_case_id"] for row in rows] == ids(seeded, "high", "more", "fewer")
+    response = client.get(f"/api/repos/{seeded.repo_id}/flaky-tests")
+    page = response.json()
+    assert (page["total"], page["page"], page["page_size"]) == (3, 1, 20)
+    rows = page["items"]
+    assert [row["test_id"] for row in rows] == ids(seeded, "high", "more", "fewer")
     first = rows[0]
     assert first == {
-        "test_case_id": seeded.ids["high"],
+        "test_id": seeded.ids["high"],
+        "name": "tests.test_shop::test_flaky_high",
         "classname": "tests.test_shop",
-        "name": "test_flaky_high",
         "file": None,
         "state": "flaky",
-        "is_flaky": True,
         "score": 0.9,
-        "runs_considered": 10,
+        "runs": 10,
         "failures": 3,
+        "failure_rate": 0.3,
         "flips": 3,
         "flip_rate": 0.25,
-        "same_commit_flaky_count": 1,
-        "flaky_commits": ["219b7e9"],
-        "reasons": ["Reason for test_flaky_high"],
-        "computed_at": first["computed_at"],
+        "last_failure_at": None,
+        "failure_group_id": None,
+        "scored_at": first["scored_at"],
     }
-    assert datetime.fromisoformat(first["computed_at"]) == when(1)
-    assert listed(client, seeded, limit=1, offset=1) == ids(seeded, "more")
+    assert datetime.fromisoformat(first["scored_at"]) == when(1)
+    assert listed(client, seeded, page_size=1, page=2) == ids(seeded, "more")
 
 
 def test_state_filters(client, seeded):
@@ -112,7 +113,7 @@ def test_state_filters(client, seeded):
     assert listed(client, seeded, state="all") == ids(
         seeded, "high", "more", "fewer", "failing", "new", "stable"
     )
-    response = client.get(f"/api/repos/{seeded.repo_id}/flaky", params={"state": "bogus"})
+    response = client.get(f"/api/repos/{seeded.repo_id}/flaky-tests", params={"state": "bogus"})
     assert response.status_code == 422
 
 
@@ -147,7 +148,12 @@ def test_no_scores_yet(client, clean_db):
         add_case(db, repo, "test_unscored")
         db.commit()
         repo_id = repo.id
-    assert client.get(f"/api/repos/{repo_id}/flaky").json() == []
+    assert client.get(f"/api/repos/{repo_id}/flaky-tests").json() == {
+        "items": [],
+        "total": 0,
+        "page": 1,
+        "page_size": 20,
+    }
     assert client.get(f"/api/repos/{repo_id}/flaky/summary").json() == {
         "flaky": 0,
         "failing": 0,
@@ -198,9 +204,9 @@ def test_recompute_then_worker_scores_tests(client, clean_db, fake_github):
     job = client.post(f"/api/repos/{repo_id}/flaky/recompute").json()
     assert run_once(sessionmaker(clean_db), lambda: fake_github)
     assert client.get(f"/api/jobs/{job['job_id']}").json()["status"] == "done"
-    rows = client.get(f"/api/repos/{repo_id}/flaky").json()
-    assert [row["test_case_id"] for row in rows] == [case_id]
-    assert rows[0]["flaky_commits"] == ["a" * 7]
+    rows = client.get(f"/api/repos/{repo_id}/flaky-tests").json()["items"]
+    assert [row["test_id"] for row in rows] == [case_id]
+    assert client.get(f"/api/tests/{case_id}").json()["flaky"]["flaky_commits"] == ["a" * 7]
 
 
 def test_detail_includes_flaky_score(client, seeded):
@@ -215,7 +221,7 @@ def test_detail_includes_flaky_score(client, seeded):
 
 
 def test_unknown_repo_returns_404(client, clean_db):
-    assert client.get("/api/repos/999999/flaky").status_code == 404
+    assert client.get("/api/repos/999999/flaky-tests").status_code == 404
     assert client.get("/api/repos/999999/flaky/summary").status_code == 404
     assert client.post("/api/repos/999999/flaky/recompute").status_code == 404
 
@@ -235,9 +241,13 @@ def test_list_uses_constant_number_of_statements(client, clean_db):
 
     event.listen(clean_db, "before_cursor_execute", record)
     try:
-        response = client.get(f"/api/repos/{repo_id}/flaky")
+        response = client.get(
+            f"/api/repos/{repo_id}/flaky-tests",
+            params={"q": "test_", "sort": "last_failure", "page_size": 100},
+        )
     finally:
         event.remove(clean_db, "before_cursor_execute", record)
     assert response.status_code == 200
-    assert len(response.json()) == 20
-    assert len(statements) <= 3
+    assert len(response.json()["items"]) == 20
+    # Repository check, total count and page; failure groups and last failures are joined.
+    assert len(statements) == 3

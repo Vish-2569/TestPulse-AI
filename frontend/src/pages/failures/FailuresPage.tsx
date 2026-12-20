@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Category, FailureGroupQuery } from '../../api/client'
 import { useFailureGroups } from '../../api/hooks'
@@ -7,13 +6,13 @@ import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { LoadingState } from '../../components/LoadingState'
 import { Pagination } from '../../components/Pagination'
+import { SearchBox } from '../../components/SearchBox'
 import { formatTimeAgo } from '../../format'
 import { repoPath } from '../../navigation'
 import { useRepo } from '../RepoRoute'
 import { CATEGORIES, CATEGORY_LABELS } from './analysisText'
 
 export const PAGE_SIZE = 20
-export const SEARCH_DEBOUNCE_MS = 300
 const STATUS_VALUES = ['open', 'resolved', 'all'] as const
 const SORT_VALUES = ['last_seen', 'first_seen', 'occurrences'] as const
 type Status = (typeof STATUS_VALUES)[number]
@@ -59,41 +58,6 @@ function useListParams() {
     })
   }
   return { query, update }
-}
-
-function SearchBox({ value, onSearch }: { value: string; onSearch: (value: string) => void }) {
-  const [text, setText] = useState(value)
-  const [synced, setSynced] = useState(value)
-  // Follow outside changes to the URL (e.g. "Clear filters") without fighting the user's typing.
-  if (value !== synced) {
-    setSynced(value)
-    setText(value)
-  }
-  // Only typing restarts the timer; a new onSearch function from a re-render must not.
-  const onSearchRef = useRef(onSearch)
-  useEffect(() => {
-    onSearchRef.current = onSearch
-  })
-  useEffect(() => {
-    if (text.trim() === value) return
-    const timer = setTimeout(() => onSearchRef.current(text.trim()), SEARCH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
-  }, [text, value])
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <label htmlFor="failure-search" className="text-xs font-medium text-slate-600">
-        Search
-      </label>
-      <input
-        id="failure-search"
-        type="search"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        placeholder="Title or test name"
-        className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm"
-      />
-    </div>
-  )
 }
 
 function emptyState(status: Status, filtered: boolean, onClear: () => void) {
@@ -156,7 +120,7 @@ export function FailuresPage() {
           ))}
         </div>
         <div className="flex flex-wrap items-end gap-3">
-          <SearchBox value={query.q ?? ''} onSearch={(q) => update({ q })} />
+          <SearchBox id="failure-search" placeholder="Title or test name" value={query.q ?? ''} onSearch={(q) => update({ q })} />
           <div className="flex flex-col gap-1">
             <label htmlFor="failure-category" className="text-xs font-medium text-slate-600">
               Category

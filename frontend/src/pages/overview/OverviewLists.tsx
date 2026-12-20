@@ -6,12 +6,10 @@ import { EmptyState } from '../../components/EmptyState'
 import { InfoToggle } from '../../components/InfoToggle'
 import { StatusBadge, type Status } from '../../components/StatusBadge'
 import { formatDuration, formatPercent, formatTimeAgo } from '../../format'
-import { repoPath } from '../../navigation'
+import { repoPath, testPath } from '../../navigation'
+import { FLAKINESS_EXPLANATION, runsWithFailure } from '../flaky/evidenceText'
 
 type Run = RepoSummary['latest_runs'][number]
-
-export const FLAKINESS_EXPLANATION =
-  'Flakiness score (0-100%) combines same-commit pass/fail evidence and how often the result flips between runs. It is not the failure rate.'
 
 /** Let long identifiers wrap after `::`, `_` or `.` instead of mid-word. */
 export function Breakable({ text }: { text: string }) {
@@ -88,7 +86,7 @@ export function TopFlakyTests({ repoId, tests }: { repoId: number; tests: RepoSu
           {tests.map((test) => (
             <li key={test.test_case_id} className="space-y-1 px-4 py-3">
               <Link
-                to={repoPath(repoId, 'flaky')}
+                to={testPath(repoId, test.test_case_id)}
                 className="block font-mono text-sm break-words text-slate-900 hover:text-indigo-700 hover:underline"
               >
                 <Breakable text={test.name} />
@@ -101,9 +99,7 @@ export function TopFlakyTests({ repoId, tests }: { repoId: number; tests: RepoSu
                   </InfoToggle>
                 </span>
                 <StatusBadge status={test.state === 'flaky' ? 'flaky' : test.state === 'failing' ? 'failing' : 'unknown'} />
-                <span>
-                  {test.failures} of {test.runs} runs failed
-                </span>
+                <span>{runsWithFailure(test.failures, test.runs)}</span>
               </div>
             </li>
           ))}

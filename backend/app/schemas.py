@@ -169,10 +169,30 @@ class FlakyScoreOut(BaseModel):
     computed_at: datetime
 
 
-class FlakyTestOut(FlakyScoreOut):
-    classname: str
+class FlakyTestItemOut(BaseModel):
+    test_id: int
+    # "classname::name", or just the name when there is no classname.
     name: str
+    classname: str
     file: str | None
+    state: FlakyState
+    score: float
+    runs: int
+    failures: int
+    failure_rate: float | None
+    flips: int
+    flip_rate: float | None
+    # Newest failed or errored result on the default branch.
+    last_failure_at: datetime | None
+    failure_group_id: int | None
+    scored_at: datetime
+
+
+class FlakyTestPageOut(BaseModel):
+    items: list[FlakyTestItemOut]
+    total: int
+    page: int
+    page_size: int
 
 
 class FlakySummaryOut(BaseModel):
@@ -185,17 +205,87 @@ class FlakySummaryOut(BaseModel):
     computed_at: datetime | None
 
 
+class TestRepoOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    owner: str
+    name: str
+    default_branch: str
+
+
+class EvidenceResultOut(BaseModel):
+    variant: str
+    status: TestStatus
+
+
+class EvidenceRunOut(BaseModel):
+    run_id: int
+    run_number: int | None
+    github_run_id: int
+    html_url: str
+    # True when any variant failed (the scorer's run-level outcome).
+    failed: bool
+    # One entry per variant, sorted by variant name.
+    results: list[EvidenceResultOut]
+
+
+class SameCommitOut(BaseModel):
+    sha: str
+    short_sha: str
+    # Executed results on this commit (every variant of every run), as the scorer counts them.
+    passed: int
+    failed: int
+    run_numbers: list[int | None]
+    runs: list[EvidenceRunOut]
+
+
+class FlakyThresholdsOut(BaseModel):
+    min_runs: int
+    min_flips: int
+    min_flip_rate: float
+    min_failures: int
+    window_runs: int
+    failing_streak: int
+
+
+class FlakyEvidenceOut(BaseModel):
+    """The scorer's inputs and verdict, recomputed now on the default branch's scoring window."""
+
+    branch: str
+    state: FlakyState
+    score: float
+    runs: int
+    failures: int
+    flips: int
+    flip_rate: float | None
+    same_commit: list[SameCommitOut]
+    thresholds: FlakyThresholdsOut
+    reasons: list[str]
+
+
 class TestDetailOut(TestStatsOut):
+    full_name: str
+    repo: TestRepoOut
+    # Distinct runs behind `total` results (one result per variant per run).
+    run_count: int
     by_variant: list[VariantStatsOut]
     flaky: FlakyScoreOut | None = None
+    failure_group_id: int | None
+    evidence: FlakyEvidenceOut
 
 
 class TestHistoryOut(BaseModel):
     run_id: int
     github_run_id: int
+    run_number: int | None
+    run_attempt: int
+    html_url: str
     head_sha: str
+    short_sha: str
     head_branch: str | None
     run_created_at: datetime
+    started_at: datetime | None
     variant: str
     status: TestStatus
     duration_ms: int | None

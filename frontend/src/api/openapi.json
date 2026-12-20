@@ -240,6 +240,78 @@
         "title": "EvidenceOut",
         "type": "object"
       },
+      "EvidenceResultOut": {
+        "properties": {
+          "status": {
+            "enum": [
+              "passed",
+              "failed",
+              "error",
+              "skipped"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant",
+          "status"
+        ],
+        "title": "EvidenceResultOut",
+        "type": "object"
+      },
+      "EvidenceRunOut": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "boolean"
+          },
+          "github_run_id": {
+            "title": "Github Run Id",
+            "type": "integer"
+          },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceResultOut"
+            },
+            "title": "Results",
+            "type": "array"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "run_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Number"
+          }
+        },
+        "required": [
+          "run_id",
+          "run_number",
+          "github_run_id",
+          "html_url",
+          "failed",
+          "results"
+        ],
+        "title": "EvidenceRunOut",
+        "type": "object"
+      },
       "FailureGroupDetailOut": {
         "properties": {
           "agreement": {
@@ -966,6 +1038,83 @@
         "title": "FailureOccurrencePageOut",
         "type": "object"
       },
+      "FlakyEvidenceOut": {
+        "description": "The scorer's inputs and verdict, recomputed now on the default branch's scoring window.",
+        "properties": {
+          "branch": {
+            "title": "Branch",
+            "type": "string"
+          },
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "flip_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flip Rate"
+          },
+          "flips": {
+            "title": "Flips",
+            "type": "integer"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "same_commit": {
+            "items": {
+              "$ref": "#/components/schemas/SameCommitOut"
+            },
+            "title": "Same Commit",
+            "type": "array"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "flaky",
+              "failing",
+              "stable",
+              "insufficient_data"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "thresholds": {
+            "$ref": "#/components/schemas/FlakyThresholdsOut"
+          }
+        },
+        "required": [
+          "branch",
+          "state",
+          "score",
+          "runs",
+          "failures",
+          "flips",
+          "flip_rate",
+          "same_commit",
+          "thresholds",
+          "reasons"
+        ],
+        "title": "FlakyEvidenceOut",
+        "type": "object"
+      },
       "FlakyScoreOut": {
         "properties": {
           "computed_at": {
@@ -1105,16 +1254,33 @@
         "title": "FlakySummaryOut",
         "type": "object"
       },
-      "FlakyTestOut": {
+      "FlakyTestItemOut": {
         "properties": {
           "classname": {
             "title": "Classname",
             "type": "string"
           },
-          "computed_at": {
-            "format": "date-time",
-            "title": "Computed At",
-            "type": "string"
+          "failure_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Group Id"
+          },
+          "failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate"
           },
           "failures": {
             "title": "Failures",
@@ -1131,13 +1297,6 @@
             ],
             "title": "File"
           },
-          "flaky_commits": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Flaky Commits",
-            "type": "array"
-          },
           "flip_rate": {
             "anyOf": [
               {
@@ -1153,32 +1312,34 @@
             "title": "Flips",
             "type": "integer"
           },
-          "is_flaky": {
-            "title": "Is Flaky",
-            "type": "boolean"
+          "last_failure_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Failure At"
           },
           "name": {
             "title": "Name",
             "type": "string"
           },
-          "reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Reasons",
-            "type": "array"
-          },
-          "runs_considered": {
-            "title": "Runs Considered",
-            "type": "integer"
-          },
-          "same_commit_flaky_count": {
-            "title": "Same Commit Flaky Count",
+          "runs": {
+            "title": "Runs",
             "type": "integer"
           },
           "score": {
             "title": "Score",
             "type": "number"
+          },
+          "scored_at": {
+            "format": "date-time",
+            "title": "Scored At",
+            "type": "string"
           },
           "state": {
             "enum": [
@@ -1190,29 +1351,97 @@
             "title": "State",
             "type": "string"
           },
-          "test_case_id": {
-            "title": "Test Case Id",
+          "test_id": {
+            "title": "Test Id",
             "type": "integer"
           }
         },
         "required": [
-          "test_case_id",
+          "test_id",
+          "name",
+          "classname",
+          "file",
           "state",
-          "is_flaky",
           "score",
-          "runs_considered",
+          "runs",
           "failures",
+          "failure_rate",
           "flips",
           "flip_rate",
-          "same_commit_flaky_count",
-          "flaky_commits",
-          "reasons",
-          "computed_at",
-          "classname",
-          "name",
-          "file"
+          "last_failure_at",
+          "failure_group_id",
+          "scored_at"
         ],
-        "title": "FlakyTestOut",
+        "title": "FlakyTestItemOut",
+        "type": "object"
+      },
+      "FlakyTestPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FlakyTestItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "FlakyTestPageOut",
+        "type": "object"
+      },
+      "FlakyThresholdsOut": {
+        "properties": {
+          "failing_streak": {
+            "title": "Failing Streak",
+            "type": "integer"
+          },
+          "min_failures": {
+            "title": "Min Failures",
+            "type": "integer"
+          },
+          "min_flip_rate": {
+            "title": "Min Flip Rate",
+            "type": "number"
+          },
+          "min_flips": {
+            "title": "Min Flips",
+            "type": "integer"
+          },
+          "min_runs": {
+            "title": "Min Runs",
+            "type": "integer"
+          },
+          "window_runs": {
+            "title": "Window Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "min_runs",
+          "min_flips",
+          "min_flip_rate",
+          "min_failures",
+          "window_runs",
+          "failing_streak"
+        ],
+        "title": "FlakyThresholdsOut",
         "type": "object"
       },
       "GroupFlakyOut": {
@@ -2081,6 +2310,57 @@
         "title": "RunTestsSummary",
         "type": "object"
       },
+      "SameCommitOut": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "run_numbers": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Run Numbers",
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRunOut"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "sha": {
+            "title": "Sha",
+            "type": "string"
+          },
+          "short_sha": {
+            "title": "Short Sha",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sha",
+          "short_sha",
+          "passed",
+          "failed",
+          "run_numbers",
+          "runs"
+        ],
+        "title": "SameCommitOut",
+        "type": "object"
+      },
       "SummaryAIOut": {
         "properties": {
           "agreement_rate": {
@@ -2360,9 +2640,23 @@
             "title": "Error",
             "type": "integer"
           },
+          "evidence": {
+            "$ref": "#/components/schemas/FlakyEvidenceOut"
+          },
           "failed": {
             "title": "Failed",
             "type": "integer"
+          },
+          "failure_group_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Group Id"
           },
           "file": {
             "anyOf": [
@@ -2384,6 +2678,10 @@
                 "type": "null"
               }
             ]
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
           },
           "last_failed_at": {
             "anyOf": [
@@ -2467,6 +2765,13 @@
             "title": "Passed",
             "type": "integer"
           },
+          "repo": {
+            "$ref": "#/components/schemas/TestRepoOut"
+          },
+          "run_count": {
+            "title": "Run Count",
+            "type": "integer"
+          },
           "skipped": {
             "title": "Skipped",
             "type": "integer"
@@ -2496,7 +2801,12 @@
           "last_status",
           "last_run_at",
           "last_failed_at",
-          "by_variant"
+          "full_name",
+          "repo",
+          "run_count",
+          "by_variant",
+          "failure_group_id",
+          "evidence"
         ],
         "title": "TestDetailOut",
         "type": "object"
@@ -2555,6 +2865,14 @@
             "title": "Head Sha",
             "type": "string"
           },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "run_attempt": {
+            "title": "Run Attempt",
+            "type": "integer"
+          },
           "run_created_at": {
             "format": "date-time",
             "title": "Run Created At",
@@ -2563,6 +2881,33 @@
           "run_id": {
             "title": "Run Id",
             "type": "integer"
+          },
+          "run_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Number"
+          },
+          "short_sha": {
+            "title": "Short Sha",
+            "type": "string"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
           },
           "status": {
             "enum": [
@@ -2582,9 +2927,14 @@
         "required": [
           "run_id",
           "github_run_id",
+          "run_number",
+          "run_attempt",
+          "html_url",
           "head_sha",
+          "short_sha",
           "head_branch",
           "run_created_at",
+          "started_at",
           "variant",
           "status",
           "duration_ms",
@@ -2592,6 +2942,34 @@
           "failure_message"
         ],
         "title": "TestHistoryOut",
+        "type": "object"
+      },
+      "TestRepoOut": {
+        "properties": {
+          "default_branch": {
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "owner",
+          "name",
+          "default_branch"
+        ],
+        "title": "TestRepoOut",
         "type": "object"
       },
       "TestStatsOut": {
@@ -3549,9 +3927,10 @@
         ]
       }
     },
-    "/api/repos/{repo_id}/flaky": {
+    "/api/repos/{repo_id}/flaky-tests": {
       "get": {
-        "operationId": "list_flaky_api_repos__repo_id__flaky_get",
+        "description": "Stored flakiness scores; every sort is descending. Absent tests have no default-branch runs.",
+        "operationId": "list_flaky_tests_api_repos__repo_id__flaky_tests_get",
         "parameters": [
           {
             "in": "path",
@@ -3580,6 +3959,40 @@
             }
           },
           {
+            "description": "Search the test name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search the test name",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "score",
+              "enum": [
+                "score",
+                "failure_rate",
+                "last_failure"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "include_absent",
             "required": false,
@@ -3591,24 +4004,24 @@
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "page",
             "required": false,
             "schema": {
-              "default": 50,
-              "maximum": 200,
+              "default": 1,
               "minimum": 1,
-              "title": "Limit",
+              "title": "Page",
               "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
               "type": "integer"
             }
           }
@@ -3618,11 +4031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FlakyTestOut"
-                  },
-                  "title": "Response List Flaky Api Repos  Repo Id  Flaky Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/FlakyTestPageOut"
                 }
               }
             },
@@ -3639,7 +4048,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Flaky",
+        "summary": "List Flaky Tests",
         "tags": [
           "flaky"
         ]
@@ -4230,6 +4639,7 @@
     },
     "/api/tests/{test_case_id}": {
       "get": {
+        "description": "Statistics over `branch` (all branches if omitted); the evidence always uses the\nscorer's window on the default branch.",
         "operationId": "get_test_api_tests__test_case_id__get",
         "parameters": [
           {
@@ -4288,6 +4698,7 @@
     },
     "/api/tests/{test_case_id}/history": {
       "get": {
+        "description": "Newest first, one item per result (each variant of a run is its own item).",
         "operationId": "get_test_history_api_tests__test_case_id__history_get",
         "parameters": [
           {
@@ -4300,6 +4711,7 @@
             }
           },
           {
+            "description": "Defaults to the repository's default branch",
             "in": "query",
             "name": "branch",
             "required": false,
@@ -4312,6 +4724,7 @@
                   "type": "null"
                 }
               ],
+              "description": "Defaults to the repository's default branch",
               "title": "Branch"
             }
           },
@@ -4320,7 +4733,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "default": 50,
+              "default": 30,
               "maximum": 200,
               "minimum": 1,
               "title": "Limit",

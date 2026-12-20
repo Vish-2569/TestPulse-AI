@@ -13,9 +13,16 @@ export function repoPath(repoId: number | string, segment: Tab['segment'] = ''):
   return segment ? `/repos/${repoId}/${segment}` : `/repos/${repoId}`
 }
 
-/** The tab of the current URL; a detail page (e.g. one failure group) belongs to its list tab. */
+export function testPath(repoId: number | string, testId: number | string): string {
+  return `/repos/${repoId}/tests/${testId}`
+}
+
+/**
+ * The tab of the current URL. A detail page belongs to its list tab: a failure group to
+ * Failures, a test page to Flaky tests.
+ */
 export function currentTab(pathname: string): Tab['segment'] {
   const match = matchPath('/repos/:repoId/:segment/*', pathname)
-  const segment = match?.params.segment
+  const segment = match?.params.segment === 'tests' ? 'flaky' : match?.params.segment
   return TABS.find((tab) => tab.segment && tab.segment === segment)?.segment ?? ''
 }

@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, ApiError, type FailureGroupQuery, type SummaryWindow } from './client'
+import { api, ApiError, type FailureGroupQuery, type FlakyTestQuery, type SummaryWindow } from './client'
 import { queryKeys } from './queryKeys'
 
 export const HEALTH_POLL_MS = 30_000
@@ -67,6 +67,32 @@ export function useAnalysis(groupId: number) {
         throw error
       }
     },
+  })
+}
+
+/** Results per variant shown in the run history (about 30 runs of two variants). */
+export const HISTORY_LIMIT = 60
+
+export function useFlakyTests(repoId: number, query: FlakyTestQuery) {
+  return useQuery({
+    queryKey: queryKeys.flakyTests.list(repoId, query),
+    queryFn: ({ signal }) => api.flakyTests.list(repoId, query, signal),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** Statistics on `branch` (the page passes the default branch, where the verdict is made). */
+export function useTestDetail(testId: number, branch: string) {
+  return useQuery({
+    queryKey: queryKeys.tests.detail(testId, branch),
+    queryFn: ({ signal }) => api.tests.detail(testId, branch, signal),
+  })
+}
+
+export function useTestHistory(testId: number) {
+  return useQuery({
+    queryKey: queryKeys.tests.history(testId, HISTORY_LIMIT),
+    queryFn: ({ signal }) => api.tests.history(testId, HISTORY_LIMIT, signal),
   })
 }
 

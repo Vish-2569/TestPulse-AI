@@ -122,17 +122,21 @@ describe('lists', () => {
     expect(items[2]).toHaveTextContent('1 occurrence')
   })
 
-  test('flaky tests link to the flaky page with flakiness, failure rate and state', async () => {
-    await renderOverview()
+  test('flaky tests link to the test page with flakiness, failure rate and state', async () => {
+    const { user, router } = await renderOverview()
     const list = screen.getByRole('region', { name: 'Top flaky tests' })
     expect(within(list).getByRole('link', { name: 'tests.test_flaky::test_inventory_sync_is_flaky' })).toHaveAttribute(
       'href',
-      '/repos/1/flaky',
+      '/repos/1/tests/21',
     )
     expect(list).toHaveTextContent('Flakiness 62%')
     expect(list).not.toHaveTextContent('Score')
-    expect(list).toHaveTextContent('6 of 30 runs failed')
+    expect(list).toHaveTextContent('6 of 30 runs had a failure')
+    expect(list).not.toHaveTextContent('runs failed')
     expect(list).toHaveTextContent('Flaky')
+    await user.click(within(list).getByRole('link', { name: 'tests.test_flaky::test_inventory_sync_is_flaky' }))
+    expect(router.state.location.pathname).toBe('/repos/1/tests/21')
+    expect(await screen.findByRole('heading', { level: 1, name: 'tests.test_flaky::test_inventory_sync_is_flaky' })).toBeInTheDocument()
   })
 
   test('flakiness has a "?" explaining it is not the failure rate', async () => {
