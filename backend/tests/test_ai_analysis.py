@@ -152,7 +152,7 @@ def test_ai_disabled_stores_rules_row_without_ai_calls(scenario, settings, clien
     )
     assert data["evidence"] == [{"line": 1, "text": MESSAGE}]
     assert data["model"] == "rules" and data["prompt_version"] == "r1"
-    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()["items"]
     assert (item["category"], item["category_source"]) == ("timeout", "rules")
     assert item["ai_status"] is item["ai_category"] is None
 
@@ -172,7 +172,7 @@ def test_ai_rejected_falls_back_to_rules(scenario, client):
         "timeout",
         None,
     )
-    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()["items"]
     assert (item["ai_status"], item["ai_category"]) == ("rejected", None)
     assert (item["category"], item["category_source"]) == ("timeout", "rules")
 
@@ -207,8 +207,9 @@ def test_verified_ai_is_preferred_with_agreement(scenario, client, category, agr
         "timeout",
         agreement,
     )
-    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()
+    (item,) = client.get(f"/api/repos/{group.repo_id}/failure-groups").json()["items"]
     assert (item["category"], item["category_source"]) == (category, "ai")
+    assert item["agreement"] is agreement
 
 
 def test_job_twice_computes_rules_once_and_ai_once(scenario, monkeypatch):
@@ -487,7 +488,7 @@ def test_api_manual_request_dedupes_and_returns_evidence(scenario, settings, cli
     path = f"/api/failure-groups/{group.id}/analysis"
     listing = f"/api/repos/{group.repo_id}/failure-groups"
     assert client.get(path).status_code == 404
-    assert client.get(listing).json()[0]["ai_status"] is None
+    assert client.get(listing).json()["items"][0]["ai_status"] is None
     for request in (client.get, client.post):
         assert request("/api/failure-groups/999999/analysis").status_code == 404
     response = client.post(path)
@@ -506,7 +507,7 @@ def test_api_manual_request_dedupes_and_returns_evidence(scenario, settings, cli
     assert data["status"] == "verified" and data["model_confidence"] == 0.85
     assert (data["source"], data["rules_category"], data["agreement"]) == ("ai", "timeout", True)
     assert "prompt_hash" not in data
-    (item,) = client.get(listing).json()
+    (item,) = client.get(listing).json()["items"]
     assert (item["ai_status"], item["ai_category"]) == ("verified", "timeout")
     assert (item["category"], item["category_source"]) == ("timeout", "ai")
     settings.AI_ENABLED = False

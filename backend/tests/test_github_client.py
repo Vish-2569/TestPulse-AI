@@ -82,6 +82,7 @@ def test_list_workflow_runs_maps_fields_and_paginates():
         "event": "push",
         "status": "completed",
         "conclusion": "success",
+        "run_number": 22,
         "run_attempt": 1,
         "created_at": "2026-01-01T00:00:00Z",
         "run_started_at": "2026-01-01T00:00:01Z",

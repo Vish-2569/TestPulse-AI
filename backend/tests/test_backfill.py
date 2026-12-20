@@ -178,3 +178,33 @@ def test_backfill_paginates_and_stops_at_max_runs(repo_url, fake_github, clean_d
         result = _write_counts(summary)
     assert result == {"runs_inserted": 101, "runs_updated": 0, "jobs_upserted": 0}
     assert _counts(clean_db) == (101, 0)
+
+
+def _run_numbers(engine) -> dict[int, int | None]:
+    with engine.connect() as connection:
+        rows = connection.execute(select(WorkflowRun.github_run_id, WorkflowRun.run_number))
+        return dict(rows.tuples().all())
+
+
+def test_sync_stores_github_run_number(synced, clean_db):
+    # The fake GitHub numbers runs 1, 2, 3 as #21, #22, #23.
+    assert _run_numbers(clean_db) == {1: 21, 2: 22, 3: 23}
+
+
+def test_unchanged_runs_without_a_number_get_one_without_extra_calls(clean_db, fake_github):
+    for run in fake_github.runs:
+        run.update(status="completed", conclusion=run["conclusion"] or "success")
+    with Session(clean_db) as db:
+        repo = Repository(github_id=123456789, owner="Vish-2569", name="testpulse-demo")
+        db.add(repo)
+        db.commit()
+        backfill_repo(db, fake_github, repo)
+        # Runs stored before run_number existed.
+        db.execute(WorkflowRun.__table__.update().values(run_number=None))
+        db.commit()
+        calls = fake_github.request_count
+        summary = backfill_repo(db, fake_github, repo)
+    assert _run_numbers(clean_db) == {1: 21, 2: 22, 3: 23}
+    # Still one list request, every run skipped, no job requests: the page carries the number.
+    assert fake_github.request_count - calls == 1
+    assert summary["runs_skipped"] == 3 and summary["runs_updated"] == 0

@@ -355,4 +355,4 @@ def test_query_count_is_fixed(client, clean_db, model):
         small_id, large_id = small.repo.id, large.repo.id
     small_count = count_statements(client, clean_db, small_id)
     large_count = count_statements(client, clean_db, large_id)
-    assert small_count == large_count <= 9
+    assert small_count == large_count <= 10

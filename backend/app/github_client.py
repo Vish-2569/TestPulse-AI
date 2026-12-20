@@ -18,6 +18,7 @@ RUN_FIELDS = (
     "event",
     "status",
     "conclusion",
+    "run_number",
     "run_attempt",
     "created_at",
     "run_started_at",

@@ -8,6 +8,18 @@ export type Health = paths['/api/health']['get']['responses'][200]['content']['a
 export type Repo = components['schemas']['RepoOut']
 export type RepoSummary = components['schemas']['RepoSummaryOut']
 export type SummaryWindow = components['schemas']['SummaryWindow']
+export type FailureGroup = components['schemas']['FailureGroupOut']
+export type FailureGroupPage = components['schemas']['FailureGroupPageOut']
+export type FailureGroupDetail = components['schemas']['FailureGroupDetailOut']
+export type OccurrencePage = components['schemas']['FailureOccurrencePageOut']
+export type Occurrence = OccurrencePage['items'][number]
+export type Analysis = components['schemas']['AIAnalysisOut']
+export type AnalysisQueued = components['schemas']['AnalysisQueuedOut']
+export type GroupStatus = components['schemas']['FailureGroupStatusIn']['status']
+export type FailureGroupQuery = NonNullable<
+  paths['/api/repos/{repo_id}/failure-groups']['get']['parameters']['query']
+>
+export type Category = NonNullable<FailureGroupQuery['category']>
 
 export type ApiErrorKind = 'http' | 'network' | 'timeout'
 
@@ -107,11 +119,37 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   }
 }
 
+function queryString(params: Record<string, string | number | null | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+  }
+  const text = search.toString()
+  return text ? `?${text}` : ''
+}
+
 export const api = {
   health: (signal?: AbortSignal) => request<Health>('/health', { signal }),
   repos: {
     list: (signal?: AbortSignal) => request<Repo[]>('/repos', { signal }),
     summary: (repoId: number, days: SummaryWindow, signal?: AbortSignal) =>
       request<RepoSummary>(`/repos/${repoId}/summary?days=${days}`, { signal }),
+  },
+  failureGroups: {
+    list: (repoId: number, query: FailureGroupQuery, signal?: AbortSignal) =>
+      request<FailureGroupPage>(`/repos/${repoId}/failure-groups${queryString(query)}`, { signal }),
+    detail: (groupId: number, signal?: AbortSignal) =>
+      request<FailureGroupDetail>(`/failure-groups/${groupId}`, { signal }),
+    occurrences: (groupId: number, page: number, pageSize: number, signal?: AbortSignal) =>
+      request<OccurrencePage>(
+        `/failure-groups/${groupId}/occurrences${queryString({ page, page_size: pageSize })}`,
+        { signal },
+      ),
+    analysis: (groupId: number, signal?: AbortSignal) =>
+      request<Analysis>(`/failure-groups/${groupId}/analysis`, { signal }),
+    requestAnalysis: (groupId: number) =>
+      request<AnalysisQueued>(`/failure-groups/${groupId}/analysis`, { method: 'POST' }),
+    setStatus: (groupId: number, status: GroupStatus) =>
+      request<FailureGroup>(`/failure-groups/${groupId}`, { method: 'PATCH', body: { status } }),
   },
 }

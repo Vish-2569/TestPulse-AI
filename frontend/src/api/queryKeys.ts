@@ -5,5 +5,14 @@ export const queryKeys = {
     all: ['repos'] as const,
     detail: (repoId: number) => ['repos', repoId] as const,
     summary: (repoId: number, days: number) => ['repos', repoId, 'summary', days] as const,
+    /** Every window of one repository's summary, for invalidation. */
+    summaries: (repoId: number) => ['repos', repoId, 'summary'] as const,
+  },
+  failureGroups: {
+    all: ['failure-groups'] as const,
+    list: (repoId: number, query: object) => ['failure-groups', 'list', repoId, query] as const,
+    detail: (groupId: number) => ['failure-groups', 'detail', groupId] as const,
+    occurrences: (groupId: number, page: number) => ['failure-groups', 'occurrences', groupId, page] as const,
+    analysis: (groupId: number) => ['failure-groups', 'analysis', groupId] as const,
   },
 }

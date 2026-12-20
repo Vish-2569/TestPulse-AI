@@ -134,7 +134,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Failure Groups */
+        /**
+         * List Failure Groups
+         * @description Newest activity first by default; every sort is descending.
+         */
         get: operations["list_failure_groups_api_repos__repo_id__failure_groups_get"];
         put?: never;
         post?: never;
@@ -444,6 +447,11 @@ export interface components {
             /** Warnings */
             warnings: string[];
         };
+        /** AnalysisQueuedOut */
+        AnalysisQueuedOut: {
+            /** Job Id */
+            job_id: number;
+        };
         /** EvidenceOut */
         EvidenceOut: {
             /** Line */
@@ -453,10 +461,14 @@ export interface components {
         };
         /** FailureGroupDetailOut */
         FailureGroupDetailOut: {
+            /** Agreement */
+            agreement: boolean | null;
             /** Ai Category */
             ai_category: string | null;
             /** Ai Status */
             ai_status: ("verified" | "weak" | "rejected") | null;
+            /** Branch Count */
+            branch_count: number;
             /** Branches */
             branches: string[];
             /** Category */
@@ -465,6 +477,8 @@ export interface components {
             category_source: ("ai" | "rules") | null;
             /** Cluster Id */
             cluster_id: number | null;
+            /** Fingerprint */
+            fingerprint: string;
             /** First Seen At */
             first_seen_at: string | null;
             flaky: components["schemas"]["GroupFlakyOut"] | null;
@@ -489,6 +503,8 @@ export interface components {
             related_groups: components["schemas"]["RelatedGroupOut"][];
             /** Reopened Count */
             reopened_count: number;
+            /** Resolved At */
+            resolved_at: string | null;
             /** Signature */
             signature: string;
             /**
@@ -502,9 +518,13 @@ export interface components {
             test_name: string | null;
             /** Title */
             title: string;
+            /** Variant Count */
+            variant_count: number;
         };
         /** FailureGroupOut */
         FailureGroupOut: {
+            /** Agreement */
+            agreement: boolean | null;
             /** Ai Category */
             ai_category: string | null;
             /** Ai Status */
@@ -536,6 +556,8 @@ export interface components {
             occurrence_count: number;
             /** Reopened Count */
             reopened_count: number;
+            /** Resolved At */
+            resolved_at: string | null;
             /**
              * Status
              * @enum {string}
@@ -547,6 +569,17 @@ export interface components {
             test_name: string | null;
             /** Title */
             title: string;
+        };
+        /** FailureGroupPageOut */
+        FailureGroupPageOut: {
+            /** Items */
+            items: components["schemas"]["FailureGroupOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /** FailureGroupStatusIn */
         FailureGroupStatusIn: {
@@ -581,6 +614,14 @@ export interface components {
             head_branch: string | null;
             /** Head Sha */
             head_sha: string;
+            /** Html Url */
+            html_url: string;
+            /** Is First */
+            is_first: boolean;
+            /** Job Name */
+            job_name: string | null;
+            /** Run Attempt */
+            run_attempt: number;
             /**
              * Run Created At
              * Format: date-time
@@ -588,13 +629,32 @@ export interface components {
             run_created_at: string;
             /** Run Id */
             run_id: number;
+            /** Run Number */
+            run_number: number | null;
+            /** Short Sha */
+            short_sha: string;
             /**
              * Source
              * @enum {string}
              */
             source: "junit" | "log";
+            /** Test Name */
+            test_name: string | null;
             /** Variant */
             variant: string | null;
+            /** Workflow Name */
+            workflow_name: string;
+        };
+        /** FailureOccurrencePageOut */
+        FailureOccurrencePageOut: {
+            /** Items */
+            items: components["schemas"]["FailureOccurrenceOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /** FlakyScoreOut */
         FlakyScoreOut: {
@@ -1314,8 +1374,22 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["AnalysisQueuedOut"];
                 };
+            };
+            /** @description Unknown group */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description AI is disabled */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1331,8 +1405,8 @@ export interface operations {
     list_group_occurrences_api_failure_groups__group_id__occurrences_get: {
         parameters: {
             query?: {
-                limit?: number;
-                offset?: number;
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path: {
@@ -1348,7 +1422,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FailureOccurrenceOut"][];
+                    "application/json": components["schemas"]["FailureOccurrencePageOut"];
                 };
             };
             /** @description Validation Error */
@@ -1541,12 +1615,15 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "resolved" | "all";
+                category?: ("test_assertion" | "dependency" | "build_or_compile" | "timeout" | "infrastructure" | "configuration" | "suspected_flaky" | "unknown") | null;
                 kind?: ("test" | "job") | null;
+                /** @description Search title and test name */
+                q?: string | null;
                 branch?: string | null;
                 cluster_id?: number | null;
-                sort?: "occurrences" | "recent";
-                limit?: number;
-                offset?: number;
+                sort?: "last_seen" | "first_seen" | "occurrences";
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path: {
@@ -1562,7 +1639,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FailureGroupOut"][];
+                    "application/json": components["schemas"]["FailureGroupPageOut"];
                 };
             };
             /** @description Validation Error */

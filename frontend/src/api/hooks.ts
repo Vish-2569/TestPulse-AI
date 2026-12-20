@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, type SummaryWindow } from './client'
+import { api, ApiError, type FailureGroupQuery, type SummaryWindow } from './client'
 import { queryKeys } from './queryKeys'
 
 export const HEALTH_POLL_MS = 30_000
@@ -29,3 +29,44 @@ export function useRepoSummary(repoId: number, days: SummaryWindow) {
     placeholderData: keepPreviousData,
   })
 }
+
+export const OCCURRENCES_PAGE_SIZE = 20
+
+export function useFailureGroups(repoId: number, query: FailureGroupQuery) {
+  return useQuery({
+    queryKey: queryKeys.failureGroups.list(repoId, query),
+    queryFn: ({ signal }) => api.failureGroups.list(repoId, query, signal),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useFailureGroup(groupId: number) {
+  return useQuery({
+    queryKey: queryKeys.failureGroups.detail(groupId),
+    queryFn: ({ signal }) => api.failureGroups.detail(groupId, signal),
+  })
+}
+
+export function useOccurrences(groupId: number, page: number) {
+  return useQuery({
+    queryKey: queryKeys.failureGroups.occurrences(groupId, page),
+    queryFn: ({ signal }) => api.failureGroups.occurrences(groupId, page, OCCURRENCES_PAGE_SIZE, signal),
+    placeholderData: keepPreviousData,
+  })
+}
+
+/** The preferred analysis, or null when the group has none yet (the API answers 404). */
+export function useAnalysis(groupId: number) {
+  return useQuery({
+    queryKey: queryKeys.failureGroups.analysis(groupId),
+    queryFn: async ({ signal }) => {
+      try {
+        return await api.failureGroups.analysis(groupId, signal)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null
+        throw error
+      }
+    },
+  })
+}
+

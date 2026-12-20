@@ -22,7 +22,7 @@ describe('header', () => {
     ['/repos/1/flaky', '/repos/2/flaky', 'Flaky tests'],
     ['/repos/1/runs', '/repos/2/runs', 'Runs'],
     // A detail page belongs to another repository, so switching opens the list tab.
-    ['/repos/1/failures/7', '/repos/2/failures', 'Failure groups'],
+    ['/repos/1/failures/11', '/repos/2/failures', 'Failure groups'],
   ])('switching repository from %s keeps the tab (%s)', async (start, expected, title) => {
     const { router, user } = renderApp(start)
     await screen.findByRole('option', { name: 'acme/payments' })
@@ -58,8 +58,8 @@ describe('header', () => {
   })
 
   test('a detail page highlights its list tab, and Overview only matches exactly', async () => {
-    renderApp('/repos/1/failures/7')
-    await heading('Failure group #7')
+    renderApp('/repos/1/failures/11')
+    await heading('Failed: Timeout (>2.0s) from pytest-timeout.')
     const nav = screen.getByRole('navigation', { name: 'Repository sections' })
     expect(within(nav).getByRole('link', { name: 'Failures' })).toHaveAttribute('aria-current', 'page')
     expect(within(nav).getByRole('link', { name: 'Overview' })).not.toHaveAttribute('aria-current')
@@ -84,7 +84,7 @@ describe('routing', () => {
   test.each([
     ['/repos/1', 'Overview'],
     ['/repos/1/failures', 'Failure groups'],
-    ['/repos/1/failures/42', 'Failure group #42'],
+    ['/repos/1/failures/11', 'Failed: Timeout (>2.0s) from pytest-timeout.'],
     ['/repos/1/flaky', 'Flaky tests'],
     ['/repos/1/runs', 'Runs'],
   ])('%s renders its page', async (path, title) => {

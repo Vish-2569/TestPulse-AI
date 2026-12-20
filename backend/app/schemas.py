@@ -254,6 +254,7 @@ class FailureGroupOut(BaseModel):
     last_run_id: int | None
     cluster_id: int | None
     reopened_count: int
+    resolved_at: datetime | None
     branches: list[str]
     is_new: bool
     ai_status: AIStatus | None
@@ -261,6 +262,19 @@ class FailureGroupOut(BaseModel):
     # From the preferred analysis: a usable current AI answer, else the rules result.
     category: str | None
     category_source: AnalysisSource | None
+    # AI category == rules category; None without a usable AI answer and a rules result.
+    agreement: bool | None
+
+
+class AnalysisQueuedOut(BaseModel):
+    job_id: int
+
+
+class FailureGroupPageOut(BaseModel):
+    items: list[FailureGroupOut]
+    total: int
+    page: int
+    page_size: int
 
 
 class FailureGroupSummaryOut(BaseModel):
@@ -286,6 +300,10 @@ class RelatedGroupOut(BaseModel):
 
 class FailureGroupDetailOut(FailureGroupOut):
     signature: str
+    fingerprint: str
+    # Distinct variants and branches over all occurrences.
+    variant_count: int
+    branch_count: int
     latest_excerpt: str | None
     flaky: GroupFlakyOut | None
     related_groups: list[RelatedGroupOut]
@@ -295,12 +313,30 @@ class FailureOccurrenceOut(BaseModel):
     failure_id: int
     run_id: int
     github_run_id: int
+    # GitHub's "#22"; null for runs stored before it was recorded and not synced since.
+    run_number: int | None
+    workflow_name: str
+    run_attempt: int
     head_branch: str | None
     head_sha: str
+    short_sha: str
+    # When the run that produced this occurrence was created.
     run_created_at: datetime
     variant: str | None
+    job_name: str | None
+    test_name: str | None
     source: Literal["junit", "log"]
+    # The group's oldest occurrence.
+    is_first: bool
+    html_url: str
     excerpt: str
+
+
+class FailureOccurrencePageOut(BaseModel):
+    items: list[FailureOccurrenceOut]
+    total: int
+    page: int
+    page_size: int
 
 
 class FailureGroupStatusIn(BaseModel):

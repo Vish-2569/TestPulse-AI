@@ -3,15 +3,18 @@
 from datetime import timedelta
 from typing import Literal
 
-from sqlalchemy import Select, case, func, select, update
+from sqlalchemy import Select, case, func, or_, select, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
 from sqlalchemy.orm import Session
 
-from app.models import Failure, FailureGroup, FlakyScore, TestCase, WorkflowRun
+from app.models import Failure, FailureGroup, FlakyScore, Job, Repository, TestCase, WorkflowRun
 from app.services.ai_analysis import analysis_badges
+from app.services.group_titles import with_display_titles
+from app.services.repo_summary import html_url
 
 StatusFilter = Literal["open", "resolved", "all"]
-SortKey = Literal["occurrences", "recent"]
+SortKey = Literal["last_seen", "first_seen", "occurrences"]
+SHORT_SHA = 7
 NEW_WINDOW = timedelta(hours=24)
 EXCERPT_LIMIT = 2000
 
@@ -62,6 +65,7 @@ def _groups_query(branch: str | None = None) -> tuple[Select, object]:
             FailureGroup.last_run_id,
             FailureGroup.cluster_id,
             FailureGroup.reopened_count,
+            FailureGroup.resolved_at,
             func.coalesce(stats.c.branches, []).label("branches"),
             IS_NEW.label("is_new"),
             *badges.columns(),
@@ -75,35 +79,60 @@ def _groups_query(branch: str | None = None) -> tuple[Select, object]:
     return query, occurrences
 
 
+def _search_pattern(q: str) -> str:
+    """A case-insensitive substring pattern with LIKE wildcards in the input escaped."""
+    escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def list_groups(
     db: Session,
     repo_id: int,
     *,
     status: StatusFilter,
     kind: str | None,
+    category: str | None = None,
+    q: str | None = None,
     branch: str | None,
     cluster_id: int | None,
     sort: SortKey,
-    limit: int,
-    offset: int,
-):
+    page: int,
+    page_size: int,
+) -> dict:
     query, occurrences = _groups_query(branch)
     query = query.where(FailureGroup.repo_id == repo_id)
     if status != "all":
         query = query.where(FailureGroup.status == status)
     if kind is not None:
         query = query.where(FailureGroup.kind == kind)
+    if category is not None:
+        # The preferred category: a usable current AI answer, otherwise the rules result.
+        query = query.where(query.selected_columns.category == category)
+    if q:
+        pattern = _search_pattern(q.strip())
+        query = query.where(
+            or_(
+                FailureGroup.title.ilike(pattern, escape="\\"),
+                func.coalesce(TEST_NAME, "").ilike(pattern, escape="\\"),
+            )
+        )
     if cluster_id is not None:
         query = query.where(FailureGroup.cluster_id == cluster_id)
-    if sort == "recent":
-        order = [FailureGroup.last_seen_at.desc().nulls_last(), FailureGroup.id.desc()]
-    else:
+    # Newest first for both dates; ties fall back to the highest id for a stable order.
+    if sort == "first_seen":
+        order = [FailureGroup.first_seen_at.desc().nulls_last(), FailureGroup.id.desc()]
+    elif sort == "occurrences":
         order = [
             func.coalesce(occurrences, 0).desc(),
             FailureGroup.last_seen_at.desc().nulls_last(),
-            FailureGroup.id,
+            FailureGroup.id.desc(),
         ]
-    return db.execute(query.order_by(*order).limit(limit).offset(offset)).mappings().all()
+    else:
+        order = [FailureGroup.last_seen_at.desc().nulls_last(), FailureGroup.id.desc()]
+    total = db.scalar(select(func.count()).select_from(query.subquery()))
+    rows = db.execute(query.order_by(*order).limit(page_size).offset((page - 1) * page_size))
+    items = with_display_titles(db, rows.mappings())
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 def group_summary(db: Session, repo_id: int) -> dict:
@@ -126,9 +155,10 @@ def group_summary(db: Session, repo_id: int) -> dict:
     return dict(row)
 
 
-def get_group(db: Session, group_id: int):
+def get_group(db: Session, group_id: int) -> dict | None:
     query, _ = _groups_query()
-    return db.execute(query.where(FailureGroup.id == group_id)).mappings().one_or_none()
+    row = db.execute(query.where(FailureGroup.id == group_id)).mappings().one_or_none()
+    return None if row is None else with_display_titles(db, [row])[0]
 
 
 def group_detail(db: Session, group_id: int) -> dict | None:
@@ -165,38 +195,76 @@ def group_detail(db: Session, group_id: int) -> dict | None:
             .mappings()
             .all()
         )
+        related = with_display_titles(db, related)
+    spread = db.execute(
+        select(
+            func.count(Failure.variant.distinct()).label("variants"),
+            func.count(WorkflowRun.head_branch.distinct()).label("branches"),
+        )
+        .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
+        .where(Failure.group_id == group_id)
+    ).one()
     return {
         **group,
         "signature": stored.signature,
+        "fingerprint": stored.fingerprint,
+        "variant_count": spread.variants,
+        "branch_count": spread.branches,
         "latest_excerpt": latest_excerpt,
         "flaky": flaky,
         "related_groups": related,
     }
 
 
-def list_occurrences(db: Session, group_id: int, *, limit: int, offset: int):
-    return (
-        db.execute(
-            select(
-                Failure.id.label("failure_id"),
-                WorkflowRun.id.label("run_id"),
-                WorkflowRun.github_run_id,
-                WorkflowRun.head_branch,
-                WorkflowRun.head_sha,
-                WorkflowRun.created_at.label("run_created_at"),
-                Failure.variant,
-                Failure.source,
-                func.left(Failure.excerpt, EXCERPT_LIMIT).label("excerpt"),
-            )
-            .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
-            .where(Failure.group_id == group_id)
-            .order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc(), Failure.id)
-            .limit(limit)
-            .offset(offset)
-        )
-        .mappings()
-        .all()
+def list_occurrences(db: Session, group_id: int, *, page: int, page_size: int) -> dict:
+    """Newest first. is_first marks the group's oldest occurrence, wherever it falls in the pages."""
+    first_failure = (
+        select(Failure.id)
+        .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
+        .where(Failure.group_id == group_id)
+        .order_by(WorkflowRun.created_at, WorkflowRun.id, Failure.id)
+        .limit(1)
+        .scalar_subquery()
     )
+    total = db.scalar(select(func.count()).where(Failure.group_id == group_id))
+    rows = db.execute(
+        select(
+            Failure.id.label("failure_id"),
+            WorkflowRun.id.label("run_id"),
+            WorkflowRun.github_run_id,
+            WorkflowRun.run_number,
+            WorkflowRun.workflow_name,
+            WorkflowRun.run_attempt,
+            WorkflowRun.head_branch,
+            WorkflowRun.head_sha,
+            WorkflowRun.created_at.label("run_created_at"),
+            Failure.variant,
+            Failure.source,
+            Job.name.label("job_name"),
+            TEST_NAME.label("test_name"),
+            (Failure.id == first_failure).label("is_first"),
+            Repository.owner,
+            Repository.name.label("repo_name"),
+            func.left(Failure.excerpt, EXCERPT_LIMIT).label("excerpt"),
+        )
+        .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
+        .join(FailureGroup, FailureGroup.id == Failure.group_id)
+        .join(Repository, Repository.id == FailureGroup.repo_id)
+        .outerjoin(Job, Job.id == Failure.job_id)
+        .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
+        .where(Failure.group_id == group_id)
+        .order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc(), Failure.id)
+        .limit(page_size)
+        .offset((page - 1) * page_size)
+    ).mappings()
+    items = []
+    for row in rows:
+        item = {key: value for key, value in row.items() if key not in ("owner", "repo_name")}
+        repo = Repository(owner=row["owner"], name=row["repo_name"])
+        item["short_sha"] = row["head_sha"][:SHORT_SHA]
+        item["html_url"] = html_url(repo, row["github_run_id"], row["run_attempt"])
+        items.append(item)
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 def set_status(db: Session, group_id: int, status: str) -> bool:
@@ -226,7 +294,7 @@ def run_failures(db: Session, run_id: int):
         .group_by(Failure.group_id)
         .subquery("first_runs")
     )
-    return (
+    rows = (
         db.execute(
             select(
                 Failure.id.label("failure_id"),
@@ -248,3 +316,4 @@ def run_failures(db: Session, run_id: int):
         .mappings()
         .all()
     )
+    return with_display_titles(db, rows, id_key="group_id")

@@ -6,6 +6,9 @@ from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.ai.prompt import PROMPT_VERSION
+from app.ai.rules import RULES_MODEL, RULES_VERSION
+from app.config import get_settings
 from app.services import failure_grouping
 from app.services.failure_grouping import process_run_failures
 from tests.db_clock import db_time
@@ -137,7 +140,7 @@ def seeded(clean_db):
 def listed(client, seeded, **params):
     response = client.get(f"/api/repos/{seeded.repo_id}/failure-groups", params=params)
     assert response.status_code == 200
-    return response.json()
+    return response.json()["items"]
 
 
 def ids_of(seeded, rows):
@@ -145,15 +148,16 @@ def ids_of(seeded, rows):
     return [names[row["id"]] for row in rows]
 
 
-def test_default_list_and_recent_sort(client, seeded):
+def test_default_list_and_occurrences_sort(client, seeded):
+    # Default: last seen, newest first (g1 and g2 tie on the newest run; higher id first).
     rows = listed(client, seeded)
-    assert ids_of(seeded, rows) == ["g1", "g2", "g5", "g3"]
-    first = rows[0]
+    assert ids_of(seeded, rows) == ["g2", "g1", "g5", "g3"]
+    first = rows[1]
     assert first["test_name"] == "tests.test_shop::test_a"
     assert (first["occurrence_count"], first["status"], first["branches"]) == (3, "open", ["main"])
     assert first["last_run_id"] == seeded.runs["new"]
-    assert ids_of(seeded, listed(client, seeded, sort="recent")) == ["g2", "g1", "g5", "g3"]
-    assert ids_of(seeded, listed(client, seeded, limit=2, offset=1)) == ["g2", "g5"]
+    assert ids_of(seeded, listed(client, seeded, sort="occurrences")) == ["g1", "g2", "g5", "g3"]
+    assert ids_of(seeded, listed(client, seeded, page_size=2, page=2)) == ["g5", "g3"]
 
 
 def test_status_and_kind_filters(client, seeded):
@@ -163,7 +167,7 @@ def test_status_and_kind_filters(client, seeded):
     jobs = listed(client, seeded, kind="job")
     assert ids_of(seeded, jobs) == ["g3"]
     assert jobs[0]["test_name"] is None and jobs[0]["test_case_id"] is None
-    assert ids_of(seeded, listed(client, seeded, kind="test")) == ["g1", "g2", "g5"]
+    assert ids_of(seeded, listed(client, seeded, kind="test")) == ["g2", "g1", "g5"]
     bad = client.get(f"/api/repos/{seeded.repo_id}/failure-groups", params={"status": "closed"})
     assert bad.status_code == 422
 
@@ -186,7 +190,7 @@ def test_branch_filter_counts_only_that_branch(client, seeded):
 
 def test_cluster_filter_and_related_groups(client, seeded):
     cluster = listed(client, seeded, cluster_id=seeded.ids["g1"])
-    assert ids_of(seeded, cluster) == ["g1", "g2"]
+    assert ids_of(seeded, cluster) == ["g2", "g1"]
     detail = client.get(f"/api/failure-groups/{seeded.ids['g1']}").json()
     assert detail["related_groups"] == [
         {
@@ -231,7 +235,7 @@ def test_detail_includes_signature_excerpt_and_flaky(client, seeded):
 
 def test_occurrences_newest_first_paginated_and_truncated(client, seeded, clean_db):
     url = f"/api/failure-groups/{seeded.ids['g1']}/occurrences"
-    rows = client.get(url).json()
+    rows = client.get(url).json()["items"]
     assert [row["run_id"] for row in rows] == [
         seeded.runs["new"],
         seeded.runs["mid"],
@@ -239,7 +243,7 @@ def test_occurrences_newest_first_paginated_and_truncated(client, seeded, clean_
     ]
     assert rows[0]["github_run_id"] > 8000 and rows[0]["head_branch"] == "main"
     assert rows[0]["source"] == "junit" and rows[0]["variant"] == "py3.12"
-    page = client.get(url, params={"limit": 1, "offset": 1}).json()
+    page = client.get(url, params={"page_size": 1, "page": 2}).json()["items"]
     assert [row["run_id"] for row in page] == [seeded.runs["mid"]]
 
     with Session(clean_db) as db:
@@ -248,7 +252,7 @@ def test_occurrences_newest_first_paginated_and_truncated(client, seeded, clean_
         ).one()
         failure.excerpt = "x" * 2500
         db.commit()
-    (long_row,) = client.get(f"/api/failure-groups/{seeded.ids['g3']}/occurrences").json()
+    (long_row,) = client.get(f"/api/failure-groups/{seeded.ids['g3']}/occurrences").json()["items"]
     assert long_row["excerpt"] == "x" * 2000
 
 
@@ -375,9 +379,173 @@ def test_list_uses_constant_number_of_statements(client, clean_db):
 
     event.listen(clean_db, "before_cursor_execute", record)
     try:
-        response = client.get(f"/api/repos/{repo_id}/failure-groups")
+        response = client.get(
+            f"/api/repos/{repo_id}/failure-groups",
+            params={"q": "error", "category": "timeout", "sort": "occurrences", "page_size": 100},
+        )
+        plain = len(statements)
+        client.get(f"/api/repos/{repo_id}/failure-groups")
     finally:
         event.remove(clean_db, "before_cursor_execute", record)
     assert response.status_code == 200
-    assert len(response.json()) == 20
-    assert len(statements) <= 3
+    assert response.json()["total"] == 0  # no group has a category yet
+    # Repository check, total count, page, and the latest excerpts for real titles (skipped
+    # when the page is empty, as for the filtered request): fixed, whatever the group count.
+    assert plain == 3 and len(statements) == 3 + 4
+
+
+# ----------------------------------------------------------------------------- Phase 6 list API
+
+
+def add_analysis(db, group_id, source, category, model="list-model"):
+    rules = source == "rules"
+    db.add(
+        models.AIAnalysis(
+            failure_group_id=group_id,
+            source=source,
+            rule_id="seeded" if rules else None,
+            model=RULES_MODEL if rules else model,
+            prompt_version=RULES_VERSION if rules else PROMPT_VERSION,
+            status="verified",
+            category=category,
+            attempts=0,
+            prompt_hash="0" * 64,
+            latency_ms=0,
+            excerpt_source="junit",
+        )
+    )
+
+
+@pytest.fixture
+def categorised(seeded, clean_db, monkeypatch):
+    monkeypatch.setattr(get_settings(), "GEMINI_MODEL", "list-model")
+    with Session(clean_db) as db:
+        add_analysis(db, seeded.ids["g1"], "rules", "test_assertion")
+        add_analysis(db, seeded.ids["g1"], "ai", "test_assertion")
+        add_analysis(db, seeded.ids["g2"], "rules", "timeout")
+        add_analysis(db, seeded.ids["g2"], "ai", "suspected_flaky")
+        add_analysis(db, seeded.ids["g3"], "rules", "timeout")
+        db.commit()
+    return seeded
+
+
+def page_of(client, seeded, **params):
+    response = client.get(f"/api/repos/{seeded.repo_id}/failure-groups", params=params)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_items_carry_category_source_and_agreement(client, categorised):
+    rows = {row["id"]: row for row in listed(client, categorised, status="all")}
+    g1, g2, g3, g4 = (rows[categorised.ids[name]] for name in ("g1", "g2", "g3", "g4"))
+    assert (g1["category"], g1["category_source"], g1["agreement"], g1["ai_status"]) == (
+        "test_assertion",
+        "ai",
+        True,
+        "verified",
+    )
+    assert (g2["category"], g2["agreement"]) == ("suspected_flaky", False)
+    assert (g3["category"], g3["category_source"], g3["agreement"]) == ("timeout", "rules", None)
+    assert g4["resolved_at"] is not None and g1["resolved_at"] is None
+
+
+def test_category_filter_uses_the_preferred_category(client, categorised):
+    # g2's rules say timeout, but its usable AI answer (suspected_flaky) is preferred.
+    assert ids_of(categorised, listed(client, categorised, category="timeout")) == ["g3"]
+    assert ids_of(categorised, listed(client, categorised, category="suspected_flaky")) == ["g2"]
+    assert listed(client, categorised, category="unknown") == []
+    response = client.get(
+        f"/api/repos/{categorised.repo_id}/failure-groups", params={"category": "nonsense"}
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "q,expected",
+    [
+        ("assertionerror", ["g1"]),  # title, case-insensitive
+        ("TEST_B", ["g2"]),  # test name
+        ("test_shop::test_a", ["g1"]),
+        ("b timeout", ["g2"]),
+        ("%", []),  # LIKE wildcards are literal
+        ("_", ["g2", "g1", "g5"]),  # every test name contains a literal underscore
+        ("  regressed  ", ["g5"]),  # surrounding spaces are ignored
+    ],
+)
+def test_search_title_and_test_name(client, seeded, q, expected):
+    assert ids_of(seeded, listed(client, seeded, q=q)) == expected
+
+
+def test_sorts_are_newest_or_largest_first(client, seeded):
+    assert ids_of(seeded, listed(client, seeded, sort="last_seen")) == ["g2", "g1", "g5", "g3"]
+    assert ids_of(seeded, listed(client, seeded, sort="first_seen")) == ["g5", "g2", "g3", "g1"]
+    assert ids_of(seeded, listed(client, seeded, sort="occurrences")) == ["g1", "g2", "g5", "g3"]
+    bad = client.get(f"/api/repos/{seeded.repo_id}/failure-groups", params={"sort": "recent"})
+    assert bad.status_code == 422
+
+
+def test_pagination_and_total(client, seeded):
+    first = page_of(client, seeded, page_size=3)
+    assert (first["total"], first["page"], first["page_size"]) == (4, 1, 3)
+    assert ids_of(seeded, first["items"]) == ["g2", "g1", "g5"]
+    second = page_of(client, seeded, page_size=3, page=2)
+    assert ids_of(seeded, second["items"]) == ["g3"] and second["total"] == 4
+    beyond = page_of(client, seeded, page_size=3, page=9)
+    assert beyond["items"] == [] and beyond["total"] == 4
+    assert page_of(client, seeded, status="all")["total"] == 5
+    assert page_of(client, seeded, status="resolved", kind="test")["total"] == 1
+    for params in ({"page": 0}, {"page_size": 0}, {"page_size": 101}):
+        url = f"/api/repos/{seeded.repo_id}/failure-groups"
+        assert client.get(url, params=params).status_code == 422
+
+
+def test_resolved_groups_leave_the_open_list(client, seeded):
+    url = f"/api/failure-groups/{seeded.ids['g1']}"
+    assert client.patch(url, json={"status": "resolved"}).json()["resolved_at"] is not None
+    assert "g1" not in ids_of(seeded, listed(client, seeded))
+    assert ids_of(seeded, listed(client, seeded, status="resolved")) == ["g1", "g4"]
+    reopened = client.patch(url, json={"status": "open"}).json()
+    assert (reopened["status"], reopened["resolved_at"]) == ("open", None)
+    assert "g1" in ids_of(seeded, listed(client, seeded))
+
+
+def test_detail_adds_fingerprint_spread_and_related(client, seeded):
+    g2 = client.get(f"/api/failure-groups/{seeded.ids['g2']}").json()
+    # g2 occurred on feature/x (py3.11) and main (py3.12).
+    assert (g2["variant_count"], g2["branch_count"]) == (2, 2)
+    assert len(g2["fingerprint"]) == 16 and g2["cluster_id"] == seeded.ids["g1"]
+    assert [group["id"] for group in g2["related_groups"]] == [seeded.ids["g1"]]
+    g1 = client.get(f"/api/failure-groups/{seeded.ids['g1']}").json()
+    assert (g1["variant_count"], g1["branch_count"]) == (1, 1)
+    assert "agreement" in g1 and "resolved_at" in g1
+
+
+def test_occurrence_fields_and_first_marker(client, seeded, clean_db):
+    url = f"/api/failure-groups/{seeded.ids['g1']}/occurrences"
+    first_page = client.get(url, params={"page_size": 2}).json()
+    assert (first_page["total"], first_page["page"], first_page["page_size"]) == (3, 1, 2)
+    newest, middle = first_page["items"]
+    assert newest["run_id"] == seeded.runs["new"] and not newest["is_first"]
+    assert newest["short_sha"] == newest["head_sha"][:7]
+    assert newest["html_url"] == (
+        f"https://github.com/example/shop31/actions/runs/{newest['github_run_id']}"
+    )
+    assert newest["test_name"] == "tests.test_shop::test_a" and newest["job_name"] is None
+    # World runs were stored without GitHub's run number; the workflow name is always known.
+    assert (newest["run_number"], newest["workflow_name"]) == (None, "CI")
+    with Session(clean_db) as db:
+        db.get(models.WorkflowRun, seeded.runs["old"]).run_number = 22
+        db.commit()
+    (oldest,) = client.get(url, params={"page_size": 2, "page": 2}).json()["items"]
+    assert oldest["run_number"] == 22
+    # The first occurrence is marked even when it is on a later page.
+    assert oldest["run_id"] == seeded.runs["old"] and oldest["is_first"]
+    assert not middle["is_first"]
+
+
+def test_unknown_ids_are_404_everywhere(client, clean_db):
+    assert client.get("/api/repos/999999/failure-groups").status_code == 404
+    assert client.get("/api/failure-groups/999999").status_code == 404
+    assert client.get("/api/failure-groups/999999/occurrences").status_code == 404
+    patch = client.patch("/api/failure-groups/999999", json={"status": "resolved"})
+    assert patch.status_code == 404 and patch.json() == {"detail": "Failure group not found"}

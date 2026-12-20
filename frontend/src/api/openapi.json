@@ -209,6 +209,19 @@
         "title": "AIAnalysisOut",
         "type": "object"
       },
+      "AnalysisQueuedOut": {
+        "properties": {
+          "job_id": {
+            "title": "Job Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "title": "AnalysisQueuedOut",
+        "type": "object"
+      },
       "EvidenceOut": {
         "properties": {
           "line": {
@@ -229,6 +242,17 @@
       },
       "FailureGroupDetailOut": {
         "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement"
+          },
           "ai_category": {
             "anyOf": [
               {
@@ -255,6 +279,10 @@
               }
             ],
             "title": "Ai Status"
+          },
+          "branch_count": {
+            "title": "Branch Count",
+            "type": "integer"
           },
           "branches": {
             "items": {
@@ -299,6 +327,10 @@
               }
             ],
             "title": "Cluster Id"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
           },
           "first_seen_at": {
             "anyOf": [
@@ -387,6 +419,18 @@
             "title": "Reopened Count",
             "type": "integer"
           },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
           "signature": {
             "title": "Signature",
             "type": "string"
@@ -424,6 +468,10 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "variant_count": {
+            "title": "Variant Count",
+            "type": "integer"
           }
         },
         "required": [
@@ -439,13 +487,18 @@
           "last_run_id",
           "cluster_id",
           "reopened_count",
+          "resolved_at",
           "branches",
           "is_new",
           "ai_status",
           "ai_category",
           "category",
           "category_source",
+          "agreement",
           "signature",
+          "fingerprint",
+          "variant_count",
+          "branch_count",
           "latest_excerpt",
           "flaky",
           "related_groups"
@@ -455,6 +508,17 @@
       },
       "FailureGroupOut": {
         "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement"
+          },
           "ai_category": {
             "anyOf": [
               {
@@ -585,6 +649,18 @@
             "title": "Reopened Count",
             "type": "integer"
           },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          },
           "status": {
             "enum": [
               "open",
@@ -633,14 +709,47 @@
           "last_run_id",
           "cluster_id",
           "reopened_count",
+          "resolved_at",
           "branches",
           "is_new",
           "ai_status",
           "ai_category",
           "category",
-          "category_source"
+          "category_source",
+          "agreement"
         ],
         "title": "FailureGroupOut",
+        "type": "object"
+      },
+      "FailureGroupPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FailureGroupOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "FailureGroupPageOut",
         "type": "object"
       },
       "FailureGroupStatusIn": {
@@ -722,6 +831,29 @@
             "title": "Head Sha",
             "type": "string"
           },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "is_first": {
+            "title": "Is First",
+            "type": "boolean"
+          },
+          "job_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Name"
+          },
+          "run_attempt": {
+            "title": "Run Attempt",
+            "type": "integer"
+          },
           "run_created_at": {
             "format": "date-time",
             "title": "Run Created At",
@@ -731,6 +863,21 @@
             "title": "Run Id",
             "type": "integer"
           },
+          "run_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Number"
+          },
+          "short_sha": {
+            "title": "Short Sha",
+            "type": "string"
+          },
           "source": {
             "enum": [
               "junit",
@@ -738,6 +885,17 @@
             ],
             "title": "Source",
             "type": "string"
+          },
+          "test_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Name"
           },
           "variant": {
             "anyOf": [
@@ -749,20 +907,63 @@
               }
             ],
             "title": "Variant"
+          },
+          "workflow_name": {
+            "title": "Workflow Name",
+            "type": "string"
           }
         },
         "required": [
           "failure_id",
           "run_id",
           "github_run_id",
+          "run_number",
+          "workflow_name",
+          "run_attempt",
           "head_branch",
           "head_sha",
+          "short_sha",
           "run_created_at",
           "variant",
+          "job_name",
+          "test_name",
           "source",
+          "is_first",
+          "html_url",
           "excerpt"
         ],
         "title": "FailureOccurrenceOut",
+        "type": "object"
+      },
+      "FailureOccurrencePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FailureOccurrenceOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "FailureOccurrencePageOut",
         "type": "object"
       },
       "FlakyScoreOut": {
@@ -2805,10 +3006,18 @@
           "202": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisQueuedOut"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "404": {
+            "description": "Unknown group"
+          },
+          "409": {
+            "description": "AI is disabled"
           },
           "422": {
             "content": {
@@ -2842,24 +3051,24 @@
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "page",
             "required": false,
             "schema": {
-              "default": 50,
-              "maximum": 200,
+              "default": 1,
               "minimum": 1,
-              "title": "Limit",
+              "title": "Page",
               "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
               "type": "integer"
             }
           }
@@ -2869,11 +3078,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FailureOccurrenceOut"
-                  },
-                  "title": "Response List Group Occurrences Api Failure Groups  Group Id  Occurrences Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/FailureOccurrencePageOut"
                 }
               }
             },
@@ -3111,6 +3316,7 @@
     },
     "/api/repos/{repo_id}/failure-groups": {
       "get": {
+        "description": "Newest activity first by default; every sort is descending.",
         "operationId": "list_failure_groups_api_repos__repo_id__failure_groups_get",
         "parameters": [
           {
@@ -3139,6 +3345,32 @@
           },
           {
             "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "test_assertion",
+                    "dependency",
+                    "build_or_compile",
+                    "timeout",
+                    "infrastructure",
+                    "configuration",
+                    "suspected_flaky",
+                    "unknown"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category"
+            }
+          },
+          {
+            "in": "query",
             "name": "kind",
             "required": false,
             "schema": {
@@ -3155,6 +3387,25 @@
                 }
               ],
               "title": "Kind"
+            }
+          },
+          {
+            "description": "Search title and test name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Search title and test name",
+              "title": "Q"
             }
           },
           {
@@ -3194,10 +3445,11 @@
             "name": "sort",
             "required": false,
             "schema": {
-              "default": "occurrences",
+              "default": "last_seen",
               "enum": [
-                "occurrences",
-                "recent"
+                "last_seen",
+                "first_seen",
+                "occurrences"
               ],
               "title": "Sort",
               "type": "string"
@@ -3205,24 +3457,24 @@
           },
           {
             "in": "query",
-            "name": "limit",
+            "name": "page",
             "required": false,
             "schema": {
-              "default": 50,
-              "maximum": 200,
+              "default": 1,
               "minimum": 1,
-              "title": "Limit",
+              "title": "Page",
               "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
               "type": "integer"
             }
           }
@@ -3232,11 +3484,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/FailureGroupOut"
-                  },
-                  "title": "Response List Failure Groups Api Repos  Repo Id  Failure Groups Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/FailureGroupPageOut"
                 }
               }
             },

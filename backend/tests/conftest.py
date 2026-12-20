@@ -34,6 +34,7 @@ def _fake_run(run_id: int, branch: str, conclusion: str | None) -> dict:
     date = f"2026-01-{run_id:02d}"
     return {
         "id": run_id,
+        "run_number": 20 + run_id,
         "run_attempt": 1,
         "name": "CI",
         "workflow_name": "CI",

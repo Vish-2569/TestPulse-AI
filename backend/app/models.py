@@ -49,6 +49,8 @@ class WorkflowRun(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"))
     github_run_id: Mapped[int] = mapped_column(BigInteger)
+    # GitHub's per-workflow counter ("#22"); NULL until the next sync for runs stored earlier.
+    run_number: Mapped[int | None]
     run_attempt: Mapped[int] = mapped_column(default=1, server_default="1")
     workflow_name: Mapped[str]
     head_sha: Mapped[str]

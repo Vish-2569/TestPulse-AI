@@ -20,6 +20,7 @@ from app.models import (
     WorkflowRun,
 )
 from app.services.ai_analysis import analysis_badges
+from app.services.group_titles import with_display_titles
 
 TOP_LIMIT = 5
 
@@ -172,7 +173,7 @@ def _top_failure_groups(db: Session, repo_id: int, start) -> list[dict]:
         "category_source",
         "agreement",
     )
-    return [{key: row[key] for key in fields} for row in rows]
+    return with_display_titles(db, [{key: row[key] for key in fields} for row in rows])
 
 
 def _top_flaky_tests(db: Session, repo_id: int) -> list[dict]:
