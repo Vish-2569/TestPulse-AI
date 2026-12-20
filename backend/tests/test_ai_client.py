@@ -196,12 +196,12 @@ def test_smoke_script_refuses_when_disabled(settings, capsys):
     from scripts import ai_smoke
 
     with pytest.raises(SystemExit) as stop:
-        ai_smoke.main()
+        ai_smoke.main([])
     assert "AI is disabled" in str(stop.value)
-    prompt = ai_smoke.build_prompt()
-    assert "Simulated inventory sync timeout" in prompt
-    assert len(prompt) < 12_000
-    assert "##[group]Run actions/checkout" not in prompt
+    prompt = ai_smoke.build_prompt(ai_smoke.build_context())
+    assert "Simulated inventory sync timeout" in prompt.user
+    assert prompt.char_count < 12_000
+    assert "##[group]Run actions/checkout" not in prompt.user
 
 
 GEMINI_HOST = "generativelanguage.googleapis.com"
@@ -266,6 +266,19 @@ def test_sdk_request_is_well_formed(gemini_endpoint):
     summary = properties["summary"]
     assert int(summary.get("max_length", summary.get("maxLength"))) == 300
     assert "PROMPT-MARKER" in json.dumps(body["contents"])
+
+
+def test_sdk_keeps_system_instruction_separate(gemini_endpoint):
+    from app.ai.prompt import build_prompt
+    from scripts.ai_smoke import build_context
+
+    prompt = build_prompt(build_context(inject=True))
+    GeminiClient(API_KEY, MODEL).analyze(prompt)
+    (request,) = gemini_endpoint.calls
+    body = json.loads(request.read())
+    assert body["systemInstruction"]["parts"] == [{"text": prompt.system}]
+    (content,) = body["contents"]
+    assert content["parts"] == [{"text": prompt.user}]
 
 
 @pytest.mark.parametrize("code", [429, 503])

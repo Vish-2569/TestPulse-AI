@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import httpx
 from pydantic import ValidationError
 
+from app.ai.prompt import BuiltPrompt
 from app.ai.schema import AnalysisOut
 from app.config import get_settings
 
@@ -90,7 +91,7 @@ class GeminiClient:
         self._timeout_seconds = timeout_seconds
         self._sdk_client = None
 
-    def _generate(self, prompt: str) -> tuple[str, int | None, int | None]:
+    def _generate(self, prompt: BuiltPrompt | str) -> tuple[str, int | None, int | None]:
         """The only SDK call: return the reply text and the input/output token counts."""
         from google import genai
         from google.genai import types
@@ -103,8 +104,9 @@ class GeminiClient:
             )
         response = self._sdk_client.models.generate_content(
             model=self.model,
-            contents=prompt,
+            contents=prompt.user if isinstance(prompt, BuiltPrompt) else prompt,
             config=types.GenerateContentConfig(
+                system_instruction=prompt.system if isinstance(prompt, BuiltPrompt) else None,
                 temperature=self._temperature,
                 response_mime_type="application/json",
                 response_schema=AnalysisOut,
@@ -117,7 +119,7 @@ class GeminiClient:
             usage.candidates_token_count if usage else None,
         )
 
-    def analyze(self, prompt: str) -> AIResult:
+    def analyze(self, prompt: BuiltPrompt | str) -> AIResult:
         started = time.perf_counter()
         try:
             text, input_tokens, output_tokens = self._generate(prompt)
@@ -172,9 +174,13 @@ class FakeAIClient:
         self.error = error
         self.model = model
         self.calls = 0
-        self.prompts: list[str] = []
+        self.prompts: list[BuiltPrompt | str] = []
 
-    def analyze(self, prompt: str) -> AIResult:
+    @property
+    def last_prompt(self) -> BuiltPrompt | str | None:
+        return self.prompts[-1] if self.prompts else None
+
+    def analyze(self, prompt: BuiltPrompt | str) -> AIResult:
         self.calls += 1
         self.prompts.append(prompt)
         if self.error is not None:

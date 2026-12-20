@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     GEMINI_MODEL: str | None = None
     AI_TIMEOUT_SECONDS: float = 30.0
     AI_TEMPERATURE: float = 0.2
+    AI_MAX_PROMPT_CHARS: int = 12_000
 
 
 @lru_cache
