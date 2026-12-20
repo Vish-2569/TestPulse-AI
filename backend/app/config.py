@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     )
 
     DATABASE_URL: str = "postgresql+psycopg://localhost:5432/testpulse"
+    # Refuse to start when the database is not at the code's Alembic head revision.
+    SCHEMA_CHECK_ENABLED: bool = True
     GITHUB_TOKEN: str | None = None
     GITHUB_API_URL: str = "https://api.github.com"
     WEBHOOK_SECRET: str | None = None

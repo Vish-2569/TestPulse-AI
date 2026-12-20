@@ -9,18 +9,20 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.github_client import GitHubClient, GitHubError, get_github_client
-from app.models import Repository, WorkflowRun
+from app.models import Repository
 from app.queue import enqueue, enqueue_sync
 from app.schemas import (
+    BranchOut,
     RepoConnect,
     RepoOut,
     RepoSummaryOut,
-    RunOut,
+    RunPageOut,
     SummaryWindow,
     TestStatsOut,
 )
-from app.services import result_stats
+from app.services import result_stats, run_reports
 from app.services.repo_summary import repo_summary
+from app.services.run_reports import ConclusionFilter
 
 router = APIRouter(prefix="/api/repos", tags=["repositories"])
 Database = Annotated[Session, Depends(get_db)]
@@ -119,26 +121,35 @@ def sync_repo(repo_id: int, db: Database) -> dict[str, int | str]:
         return {"job_id": job.id, "status": job.status}
 
 
-@router.get("/{repo_id}/runs", response_model=list[RunOut])
+@router.get("/{repo_id}/runs", response_model=RunPageOut)
 def list_runs(
     repo_id: int,
     db: Database,
     branch: str | None = None,
+    conclusion: ConclusionFilter = "all",
+    event: str | None = None,
     status: str | None = None,
-    conclusion: str | None = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    offset: Annotated[int, Query(ge=0)] = 0,
-):
-    _get_repo_or_404(db, repo_id)
-    query = select(WorkflowRun).where(WorkflowRun.repo_id == repo_id)
-    if branch is not None:
-        query = query.where(WorkflowRun.head_branch == branch)
-    if status is not None:
-        query = query.where(WorkflowRun.status == status)
-    if conclusion is not None:
-        query = query.where(WorkflowRun.conclusion == conclusion)
-    query = query.order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
-    return db.scalars(query.limit(limit).offset(offset)).all()
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict:
+    """Newest first, with test counts and triage counts per run."""
+    repo = _get_repo_or_404(db, repo_id)
+    return run_reports.list_runs(
+        db,
+        repo,
+        branch=branch,
+        conclusion=conclusion,
+        event=event,
+        status=status,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/{repo_id}/branches", response_model=list[BranchOut])
+def list_branches(repo_id: int, db: Database) -> list[dict]:
+    """Branches that have runs, with run counts; the default branch comes first."""
+    return run_reports.list_branches(db, _get_repo_or_404(db, repo_id))
 
 
 @router.get("/{repo_id}/tests", response_model=list[TestStatsOut])

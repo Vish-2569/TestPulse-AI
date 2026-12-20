@@ -10,6 +10,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    false,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -265,6 +266,8 @@ class Failure(Base):
     source_key: Mapped[str]
     variant: Mapped[str | None]
     excerpt: Mapped[str] = mapped_column(Text)
+    # True when this occurrence reopened its resolved group (the run is a regression for it).
+    reopened_group: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

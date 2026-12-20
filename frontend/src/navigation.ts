@@ -17,6 +17,14 @@ export function testPath(repoId: number | string, testId: number | string): stri
   return `/repos/${repoId}/tests/${testId}`
 }
 
+export function runPath(repoId: number | string, runId: number | string): string {
+  return `/repos/${repoId}/runs/${runId}`
+}
+
+export function groupPath(repoId: number | string, groupId: number | string): string {
+  return `/repos/${repoId}/failures/${groupId}`
+}
+
 /**
  * The tab of the current URL. A detail page belongs to its list tab: a failure group to
  * Failures, a test page to Flaky tests.

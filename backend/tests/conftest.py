@@ -22,6 +22,10 @@ from app.db import Base, get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
 
+# Tests migrate a fresh container database (test_engine); the startup check would read
+# DATABASE_URL instead. test_schema_check.py turns it back on where it is under test.
+get_settings().SCHEMA_CHECK_ENABLED = False
+
 # Every application table; alembic_version is not part of the models' metadata.
 _TRUNCATE_ALL = text(
     "TRUNCATE "

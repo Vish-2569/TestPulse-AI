@@ -64,7 +64,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description schema: "ok" at the code's head revision, "outdated" otherwise, "unknown" if the
+         *     database cannot be reached (the API itself is still up).
+         */
         get: operations["health_api_health_get"];
         put?: never;
         post?: never;
@@ -122,6 +126,26 @@ export interface paths {
         post?: never;
         /** Delete Repo */
         delete: operations["delete_repo_api_repos__repo_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/repos/{repo_id}/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Branches
+         * @description Branches that have runs, with run counts; the default branch comes first.
+         */
+        get: operations["list_branches_api_repos__repo_id__branches_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -225,7 +249,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Runs */
+        /**
+         * List Runs
+         * @description Newest first, with test counts and triage counts per run.
+         */
         get: operations["list_runs_api_repos__repo_id__runs_get"];
         put?: never;
         post?: never;
@@ -296,7 +323,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Run */
+        /**
+         * Get Run
+         * @description The list fields plus jobs, per-variant test counts, triaged failures and a verdict.
+         */
         get: operations["get_run_api_runs__run_id__get"];
         put?: never;
         post?: never;
@@ -461,6 +491,20 @@ export interface components {
         AnalysisQueuedOut: {
             /** Job Id */
             job_id: number;
+        };
+        /** BranchOut */
+        BranchOut: {
+            /** Is Default */
+            is_default: boolean;
+            /**
+             * Last Run At
+             * Format: date-time
+             */
+            last_run_at: string;
+            /** Name */
+            name: string;
+            /** Runs */
+            runs: number;
         };
         /** EvidenceOut */
         EvidenceOut: {
@@ -849,27 +893,6 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** JobOut */
-        JobOut: {
-            /** Completed At */
-            completed_at: string | null;
-            /** Conclusion */
-            conclusion: string | null;
-            /** Failed Step */
-            failed_step: string | null;
-            /** Github Job Id */
-            github_job_id: number;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Run Id */
-            run_id: number;
-            /** Started At */
-            started_at: string | null;
-            /** Status */
-            status: string;
-        };
         /** JobStatusOut */
         JobStatusOut: {
             /** Attempts */
@@ -973,6 +996,8 @@ export interface components {
         };
         /** RunDetailOut */
         RunDetailOut: {
+            /** Branch */
+            branch: string | null;
             /** Completed At */
             completed_at: string | null;
             /** Conclusion */
@@ -982,34 +1007,46 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Duration S */
-            duration_s: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
             /** Event */
             event: string;
+            /** Failures */
+            failures: components["schemas"]["RunFailureOut"][];
             /** Github Run Id */
             github_run_id: number;
-            /** Head Branch */
-            head_branch: string | null;
             /** Head Sha */
             head_sha: string;
+            /** Html Url */
+            html_url: string;
             /** Id */
             id: number;
             /** Jobs */
-            jobs: components["schemas"]["JobOut"][];
-            /** Repo Id */
-            repo_id: number;
+            jobs: components["schemas"]["RunJobOut"][];
             /** Run Attempt */
             run_attempt: number;
+            /** Run Number */
+            run_number: number | null;
+            /** Short Sha */
+            short_sha: string;
             /** Started At */
             started_at: string | null;
             /** Status */
             status: string;
-            tests: components["schemas"]["RunTestsSummary"];
+            tests: components["schemas"]["RunTestCountsOut"] | null;
+            triage: components["schemas"]["TriageCountsOut"];
+            /** Variants */
+            variants: components["schemas"]["RunVariantOut"][];
+            verdict: components["schemas"]["RunVerdictOut"];
             /** Workflow Name */
             workflow_name: string;
         };
         /** RunFailureOut */
         RunFailureOut: {
+            /** Category */
+            category: string | null;
+            /** Category Source */
+            category_source: ("ai" | "rules") | null;
             /** Failure Id */
             failure_id: number;
             /** Group First Seen At */
@@ -1025,15 +1062,29 @@ export interface components {
             group_status: "open" | "resolved";
             /** Is First Occurrence */
             is_first_occurrence: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "test" | "job";
+            /** Test Id */
+            test_id: number | null;
             /** Test Name */
             test_name: string | null;
             /** Title */
             title: string;
+            /**
+             * Triage
+             * @enum {string}
+             */
+            triage: "regression" | "new" | "known_flaky" | "seen_before";
             /** Variant */
             variant: string | null;
         };
-        /** RunOut */
-        RunOut: {
+        /** RunItemOut */
+        RunItemOut: {
+            /** Branch */
+            branch: string | null;
             /** Completed At */
             completed_at: string | null;
             /** Conclusion */
@@ -1043,28 +1094,80 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-            /** Duration S */
-            duration_s: number | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
             /** Event */
             event: string;
             /** Github Run Id */
             github_run_id: number;
-            /** Head Branch */
-            head_branch: string | null;
             /** Head Sha */
             head_sha: string;
+            /** Html Url */
+            html_url: string;
             /** Id */
             id: number;
-            /** Repo Id */
-            repo_id: number;
             /** Run Attempt */
             run_attempt: number;
+            /** Run Number */
+            run_number: number | null;
+            /** Short Sha */
+            short_sha: string;
             /** Started At */
             started_at: string | null;
             /** Status */
             status: string;
+            tests: components["schemas"]["RunTestCountsOut"] | null;
+            triage: components["schemas"]["TriageCountsOut"];
             /** Workflow Name */
             workflow_name: string;
+        };
+        /** RunJobOut */
+        RunJobOut: {
+            /** Completed At */
+            completed_at: string | null;
+            /** Conclusion */
+            conclusion: string | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Failed Step */
+            failed_step: string | null;
+            /** Github Job Id */
+            github_job_id: number;
+            /** Html Url */
+            html_url: string;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Run Id */
+            run_id: number;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+        };
+        /** RunPageOut */
+        RunPageOut: {
+            /** Items */
+            items: components["schemas"]["RunItemOut"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * RunTestCountsOut
+         * @description Results summed over variants; failed includes errors.
+         */
+        RunTestCountsOut: {
+            /** Failed */
+            failed: number;
+            /** Passed */
+            passed: number;
+            /** Skipped */
+            skipped: number;
         };
         /** RunTestOut */
         RunTestOut: {
@@ -1090,30 +1193,32 @@ export interface components {
             /** Variant */
             variant: string;
         };
-        /** RunTestsSummary */
-        RunTestsSummary: {
-            /**
-             * Error
-             * @default 0
-             */
-            error: number;
-            /**
-             * Failed
-             * @default 0
-             */
+        /** RunVariantOut */
+        RunVariantOut: {
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Failed */
             failed: number;
-            /**
-             * Passed
-             * @default 0
-             */
+            /** Passed */
             passed: number;
-            /**
-             * Skipped
-             * @default 0
-             */
+            /** Skipped */
             skipped: number;
             /** Total */
             total: number;
+            /** Variant */
+            variant: string;
+        };
+        /** RunVerdictOut */
+        RunVerdictOut: {
+            /** Failed Jobs */
+            failed_jobs: string[];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "passed" | "all_known_flaky" | "needs_attention" | "no_test_data";
+            /** Text */
+            text: string;
         };
         /** SameCommitOut */
         SameCommitOut: {
@@ -1351,6 +1456,32 @@ export interface components {
             failed: number;
             /** Passed */
             passed: number;
+        };
+        /**
+         * TriageCountsOut
+         * @description Distinct failure groups in the run per triage label.
+         */
+        TriageCountsOut: {
+            /**
+             * Known Flaky
+             * @default 0
+             */
+            known_flaky: number;
+            /**
+             * New
+             * @default 0
+             */
+            new: number;
+            /**
+             * Regression
+             * @default 0
+             */
+            regression: number;
+            /**
+             * Seen Before
+             * @default 0
+             */
+            seen_before: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1742,6 +1873,37 @@ export interface operations {
             };
         };
     };
+    list_branches_api_repos__repo_id__branches_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BranchOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_failure_groups_api_repos__repo_id__failure_groups_get: {
         parameters: {
             query?: {
@@ -1922,10 +2084,11 @@ export interface operations {
         parameters: {
             query?: {
                 branch?: string | null;
+                conclusion?: "success" | "failure" | "cancelled" | "all";
+                event?: string | null;
                 status?: string | null;
-                conclusion?: string | null;
-                limit?: number;
-                offset?: number;
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path: {
@@ -1941,7 +2104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunOut"][];
+                    "application/json": components["schemas"]["RunPageOut"];
                 };
             };
             /** @description Validation Error */

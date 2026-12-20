@@ -1,34 +1,24 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import TestCase, TestResult, WorkflowRun
-from app.schemas import RunDetailOut, RunFailureOut, RunOut, RunTestOut, RunTestsSummary
-from app.services import failure_queries
+from app.schemas import RunDetailOut, RunFailureOut, RunTestOut
+from app.services import failure_queries, run_reports
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
 
 @router.get("/{run_id}", response_model=RunDetailOut)
-def get_run(run_id: int, db: Annotated[Session, Depends(get_db)]) -> RunDetailOut:
-    run = db.get(WorkflowRun, run_id, options=[selectinload(WorkflowRun.jobs)])
-    if run is None:
+def get_run(run_id: int, db: Annotated[Session, Depends(get_db)]) -> dict:
+    """The list fields plus jobs, per-variant test counts, triaged failures and a verdict."""
+    detail = run_reports.run_detail(db, run_id)
+    if detail is None:
         raise HTTPException(status_code=404, detail="Workflow run not found")
-    counts = dict(
-        db.execute(
-            select(TestResult.status, func.count())
-            .where(TestResult.run_id == run_id)
-            .group_by(TestResult.status)
-        ).all()
-    )
-    return RunDetailOut(
-        **RunOut.model_validate(run).model_dump(),
-        jobs=run.jobs,
-        tests=RunTestsSummary(total=sum(counts.values()), **counts),
-    )
+    return detail
 
 
 @router.get("/{run_id}/tests", response_model=list[RunTestOut])

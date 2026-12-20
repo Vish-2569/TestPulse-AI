@@ -150,7 +150,7 @@ export function OverviewPage() {
             <TopFailureGroups repoId={repo.id} groups={summary.data.top_failure_groups} days={days} />
             <TopFlakyTests repoId={repo.id} tests={summary.data.top_flaky_tests} />
             <div className="lg:col-span-2">
-              <LatestRuns runs={summary.data.latest_runs} />
+              <LatestRuns repoId={repo.id} runs={summary.data.latest_runs} />
             </div>
           </div>
         </>

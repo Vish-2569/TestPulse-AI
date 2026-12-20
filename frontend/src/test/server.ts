@@ -3,6 +3,7 @@ import { setupServer } from 'msw/node'
 import type { Health, Repo } from '../api/client'
 import { failureHandlers } from './failureFixtures'
 import { flakyHandlers } from './flakyFixtures'
+import { runHandlers } from './runFixtures'
 import { summaryFixture } from './fixtures'
 
 export const repos: Repo[] = [
@@ -35,6 +36,7 @@ export const defaultHandlers = [
   }),
   ...failureHandlers,
   ...flakyHandlers,
+  ...runHandlers,
 ]
 
 /** No real backend: any request without a handler fails the test. */

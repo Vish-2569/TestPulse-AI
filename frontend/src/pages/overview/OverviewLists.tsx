@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/EmptyState'
 import { InfoToggle } from '../../components/InfoToggle'
 import { StatusBadge, type Status } from '../../components/StatusBadge'
 import { formatDuration, formatPercent, formatTimeAgo } from '../../format'
-import { repoPath, testPath } from '../../navigation'
+import { repoPath, runPath, testPath } from '../../navigation'
 import { FLAKINESS_EXPLANATION, runsWithFailure } from '../flaky/evidenceText'
 
 type Run = RepoSummary['latest_runs'][number]
@@ -117,7 +117,7 @@ export function runStatus(run: Pick<Run, 'status' | 'conclusion'>): { status: St
   return { status: 'unknown', label }
 }
 
-export function LatestRuns({ runs }: { runs: Run[] }) {
+export function LatestRuns({ repoId, runs }: { repoId: number; runs: Run[] }) {
   return (
     <ListCard title="Latest runs">
       {runs.length === 0 ? (
@@ -137,9 +137,14 @@ export function LatestRuns({ runs }: { runs: Run[] }) {
               <span className="col-start-1 row-start-1">
                 <StatusBadge {...runStatus(run)} />
               </span>
-              <span title={branch} className="col-start-2 row-start-1 truncate font-medium text-slate-900">
+              <Link
+                to={runPath(repoId, run.id)}
+                title={branch}
+                className="col-start-2 row-start-1 truncate font-medium text-slate-900 hover:text-indigo-700 hover:underline"
+              >
                 {branch}
-              </span>
+                <span className="sr-only">, run details</span>
+              </Link>
               <span className="col-start-2 row-start-2 flex gap-3 text-slate-600 md:contents">
                 <span className="whitespace-nowrap md:col-start-3 md:row-start-1">
                   {formatTimeAgo(run.started_at ?? run.created_at)}

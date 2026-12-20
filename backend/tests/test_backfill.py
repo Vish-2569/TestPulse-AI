@@ -86,7 +86,7 @@ def test_in_progress_jobs_are_not_fetched(synced, fake_github):
 
 
 def test_sync_updates_in_progress_run(client, repo_url, sync, synced, fake_github):
-    before = client.get(f"{repo_url}/runs").json()[0]
+    before = client.get(f"{repo_url}/runs").json()["items"][0]
     assert before["status"] == "in_progress"
     fake_github.runs[0].update(
         status="completed", conclusion="failure", updated_at="2026-01-03T12:05:10Z"
@@ -95,7 +95,7 @@ def test_sync_updates_in_progress_run(client, repo_url, sync, synced, fake_githu
     after = client.get(f"/api/runs/{before['id']}").json()
     assert after["status"] == "completed"
     assert after["conclusion"] == "failure"
-    assert after["duration_s"] == 300
+    assert after["duration_seconds"] == 300
     assert len(after["jobs"]) == 2
 
 
@@ -123,7 +123,7 @@ def test_list_runs_filters_and_orders_newest_first(client, repo_url, synced):
     def ids(**params):
         response = client.get(f"{repo_url}/runs", params=params)
         assert response.status_code == 200
-        return [run["github_run_id"] for run in response.json()]
+        return [run["github_run_id"] for run in response.json()["items"]]
 
     assert ids() == [3, 2, 1]
     assert ids(branch="main") == [3, 1]
@@ -131,12 +131,12 @@ def test_list_runs_filters_and_orders_newest_first(client, repo_url, synced):
     assert ids(conclusion="failure") == [2]
     assert ids(status="in_progress") == [3]
     assert ids(branch="main", status="completed") == [1]
-    assert ids(limit=1, offset=1) == [2]
-    assert client.get(f"{repo_url}/runs?limit=201").status_code == 422
+    assert ids(page_size=1, page=2) == [2]
+    assert client.get(f"{repo_url}/runs?page_size=101").status_code == 422
 
 
 def test_run_detail_includes_jobs_and_unknown_id_returns_404(client, repo_url, synced):
-    run = client.get(f"{repo_url}/runs?conclusion=success").json()[0]
+    run = client.get(f"{repo_url}/runs?conclusion=success").json()["items"][0]
     response = client.get(f"/api/runs/{run['id']}")
     assert response.status_code == 200
     detail = response.json()

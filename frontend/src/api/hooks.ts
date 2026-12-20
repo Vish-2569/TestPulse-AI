@@ -1,5 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { api, ApiError, type FailureGroupQuery, type FlakyTestQuery, type SummaryWindow } from './client'
+import {
+  api,
+  ApiError,
+  type FailureGroupQuery,
+  type FlakyTestQuery,
+  type RunQuery,
+  type SummaryWindow,
+} from './client'
 import { queryKeys } from './queryKeys'
 
 export const HEALTH_POLL_MS = 30_000
@@ -96,3 +103,25 @@ export function useTestHistory(testId: number) {
   })
 }
 
+
+export function useRuns(repoId: number, query: RunQuery) {
+  return useQuery({
+    queryKey: queryKeys.runs.list(repoId, query),
+    queryFn: ({ signal }) => api.runs.list(repoId, query, signal),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useRun(runId: number) {
+  return useQuery({
+    queryKey: queryKeys.runs.detail(runId),
+    queryFn: ({ signal }) => api.runs.detail(runId, signal),
+  })
+}
+
+export function useBranches(repoId: number) {
+  return useQuery({
+    queryKey: queryKeys.repos.branches(repoId),
+    queryFn: ({ signal }) => api.repos.branches(repoId, signal),
+  })
+}

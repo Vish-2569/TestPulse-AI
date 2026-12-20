@@ -171,6 +171,18 @@ describe('lists', () => {
     expect(branch).toHaveAttribute('title', 'feature/x')
     expect(branch).toHaveClass('truncate')
   })
+
+  test('each latest run links to its run page, next to the GitHub link', async () => {
+    const { user, router } = await renderOverview()
+    const list = screen.getByRole('region', { name: 'Latest runs' })
+    const [first] = within(list).getAllByRole('listitem')
+    const runLink = within(first).getByRole('link', { name: 'main, run details' })
+    expect(runLink).toHaveAttribute('href', '/repos/1/runs/31')
+    expect(runLink).not.toHaveAttribute('target')
+    expect(within(first).getByRole('link', { name: /View on GitHub/ })).toHaveAttribute('target', '_blank')
+    await user.click(runLink)
+    expect(router.state.location.pathname).toBe('/repos/1/runs/31')
+  })
 })
 
 describe('states', () => {

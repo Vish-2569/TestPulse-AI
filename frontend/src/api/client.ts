@@ -27,6 +27,15 @@ export type FlakyTestQuery = NonNullable<paths['/api/repos/{repo_id}/flaky-tests
 export type TestDetail = components['schemas']['TestDetailOut']
 export type FlakyEvidence = components['schemas']['FlakyEvidenceOut']
 export type TestHistoryItem = components['schemas']['TestHistoryOut']
+export type RunItem = components['schemas']['RunItemOut']
+export type RunPage = components['schemas']['RunPageOut']
+export type RunQuery = NonNullable<paths['/api/repos/{repo_id}/runs']['get']['parameters']['query']>
+export type RunConclusionFilter = NonNullable<RunQuery['conclusion']>
+export type RunDetail = components['schemas']['RunDetailOut']
+export type RunFailure = components['schemas']['RunFailureOut']
+export type TriageLabel = RunFailure['triage']
+export type RunVerdict = components['schemas']['RunVerdictOut']
+export type Branch = components['schemas']['BranchOut']
 
 export type ApiErrorKind = 'http' | 'network' | 'timeout'
 
@@ -141,6 +150,12 @@ export const api = {
     list: (signal?: AbortSignal) => request<Repo[]>('/repos', { signal }),
     summary: (repoId: number, days: SummaryWindow, signal?: AbortSignal) =>
       request<RepoSummary>(`/repos/${repoId}/summary?days=${days}`, { signal }),
+    branches: (repoId: number, signal?: AbortSignal) => request<Branch[]>(`/repos/${repoId}/branches`, { signal }),
+  },
+  runs: {
+    list: (repoId: number, query: RunQuery, signal?: AbortSignal) =>
+      request<RunPage>(`/repos/${repoId}/runs${queryString(query)}`, { signal }),
+    detail: (runId: number, signal?: AbortSignal) => request<RunDetail>(`/runs/${runId}`, { signal }),
   },
   failureGroups: {
     list: (repoId: number, query: FailureGroupQuery, signal?: AbortSignal) =>

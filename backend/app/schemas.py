@@ -25,25 +25,6 @@ class RepoOut(BaseModel):
     connected_at: datetime
 
 
-class RunOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    repo_id: int
-    github_run_id: int
-    run_attempt: int
-    workflow_name: str
-    head_sha: str
-    head_branch: str | None
-    event: str
-    status: str
-    conclusion: str | None
-    created_at: datetime
-    started_at: datetime | None
-    completed_at: datetime | None
-    duration_s: int | None
-
-
 class JobOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -56,19 +37,6 @@ class JobOut(BaseModel):
     started_at: datetime | None
     completed_at: datetime | None
     failed_step: str | None
-
-
-class RunTestsSummary(BaseModel):
-    total: int
-    passed: int = 0
-    failed: int = 0
-    error: int = 0
-    skipped: int = 0
-
-
-class RunDetailOut(RunOut):
-    jobs: list[JobOut]
-    tests: RunTestsSummary
 
 
 class RunTestOut(BaseModel):
@@ -433,16 +401,107 @@ class FailureGroupStatusIn(BaseModel):
     status: GroupStatus
 
 
+TriageLabel = Literal["regression", "new", "known_flaky", "seen_before"]
+
+
 class RunFailureOut(BaseModel):
     failure_id: int
     group_id: int
+    kind: Literal["test", "job"]
     title: str
+    test_id: int | None
     test_name: str | None
     variant: str | None
     group_occurrence_count: int
     group_first_seen_at: datetime | None
     group_status: GroupStatus
     is_first_occurrence: bool
+    category: str | None
+    category_source: AnalysisSource | None
+    # regression > new > known_flaky > seen_before; see failure_queries.failure_triage.
+    triage: TriageLabel
+
+
+class RunTestCountsOut(BaseModel):
+    """Results summed over variants; failed includes errors."""
+
+    passed: int
+    failed: int
+    skipped: int
+
+
+class TriageCountsOut(BaseModel):
+    """Distinct failure groups in the run per triage label."""
+
+    new: int = 0
+    regression: int = 0
+    known_flaky: int = 0
+    seen_before: int = 0
+
+
+class RunItemOut(BaseModel):
+    id: int
+    github_run_id: int
+    run_number: int | None
+    run_attempt: int
+    workflow_name: str
+    branch: str | None
+    event: str
+    head_sha: str
+    short_sha: str
+    status: str
+    conclusion: str | None
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+    duration_seconds: int | None
+    html_url: str
+    # None when the run has no test results (e.g. it failed before the tests ran).
+    tests: RunTestCountsOut | None
+    triage: TriageCountsOut
+
+
+class RunPageOut(BaseModel):
+    items: list[RunItemOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class BranchOut(BaseModel):
+    name: str
+    runs: int
+    last_run_at: datetime
+    is_default: bool
+
+
+class RunJobOut(JobOut):
+    duration_seconds: int | None
+    html_url: str
+
+
+class RunVariantOut(BaseModel):
+    variant: str
+    passed: int
+    # Includes errors.
+    failed: int
+    skipped: int
+    total: int
+    # Sum of the variant's test durations.
+    duration_ms: int | None
+
+
+class RunVerdictOut(BaseModel):
+    kind: Literal["passed", "all_known_flaky", "needs_attention", "no_test_data"]
+    text: str
+    failed_jobs: list[str]
+
+
+class RunDetailOut(RunItemOut):
+    jobs: list[RunJobOut]
+    variants: list[RunVariantOut]
+    failures: list[RunFailureOut]
+    verdict: RunVerdictOut
 
 
 class SummaryWindow(IntEnum):

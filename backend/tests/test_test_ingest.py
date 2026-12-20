@@ -217,15 +217,13 @@ def test_worker_schedules_only_completed_unchecked_runs(db, clean_db, repo, vari
 
 def test_run_details_summary_and_filtered_results(client, db, repo, run, variants):
     url = f"/api/runs/{run.id}"
-    assert client.get(url).json()["tests"]["total"] == 0
+    assert client.get(url).json()["tests"] is None
     ingest_run_tests(db, variants, repo, run)
-    assert client.get(url).json()["tests"] == {
-        "total": 18,
-        "passed": 17,
-        "failed": 1,
-        "error": 0,
-        "skipped": 0,
-    }
+    detail = client.get(url).json()
+    assert detail["tests"] == {"passed": 17, "failed": 1, "skipped": 0}
+    assert [(row["variant"], row["total"]) for row in detail["variants"]] == sorted(
+        (variant, 9) for variant in {row["variant"] for row in detail["variants"]}
+    )
     results = client.get(f"{url}/tests").json()
     assert len(results) == 18
     assert results == sorted(

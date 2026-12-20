@@ -222,6 +222,35 @@
         "title": "AnalysisQueuedOut",
         "type": "object"
       },
+      "BranchOut": {
+        "properties": {
+          "is_default": {
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "last_run_at": {
+            "format": "date-time",
+            "title": "Last Run At",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "runs",
+          "last_run_at",
+          "is_default"
+        ],
+        "title": "BranchOut",
+        "type": "object"
+      },
       "EvidenceOut": {
         "properties": {
           "line": {
@@ -1489,89 +1518,6 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
-      "JobOut": {
-        "properties": {
-          "completed_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Completed At"
-          },
-          "conclusion": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Conclusion"
-          },
-          "failed_step": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Failed Step"
-          },
-          "github_job_id": {
-            "title": "Github Job Id",
-            "type": "integer"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "run_id": {
-            "title": "Run Id",
-            "type": "integer"
-          },
-          "started_at": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Started At"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "run_id",
-          "github_job_id",
-          "name",
-          "status",
-          "conclusion",
-          "started_at",
-          "completed_at",
-          "failed_step"
-        ],
-        "title": "JobOut",
-        "type": "object"
-      },
       "JobStatusOut": {
         "properties": {
           "attempts": {
@@ -1869,6 +1815,17 @@
       },
       "RunDetailOut": {
         "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -1897,7 +1854,7 @@
             "title": "Created At",
             "type": "string"
           },
-          "duration_s": {
+          "duration_seconds": {
             "anyOf": [
               {
                 "type": "integer"
@@ -1906,29 +1863,29 @@
                 "type": "null"
               }
             ],
-            "title": "Duration S"
+            "title": "Duration Seconds"
           },
           "event": {
             "title": "Event",
             "type": "string"
           },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/RunFailureOut"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
           "github_run_id": {
             "title": "Github Run Id",
             "type": "integer"
           },
-          "head_branch": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Head Branch"
-          },
           "head_sha": {
             "title": "Head Sha",
+            "type": "string"
+          },
+          "html_url": {
+            "title": "Html Url",
             "type": "string"
           },
           "id": {
@@ -1937,18 +1894,29 @@
           },
           "jobs": {
             "items": {
-              "$ref": "#/components/schemas/JobOut"
+              "$ref": "#/components/schemas/RunJobOut"
             },
             "title": "Jobs",
             "type": "array"
           },
-          "repo_id": {
-            "title": "Repo Id",
-            "type": "integer"
-          },
           "run_attempt": {
             "title": "Run Attempt",
             "type": "integer"
+          },
+          "run_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Number"
+          },
+          "short_sha": {
+            "title": "Short Sha",
+            "type": "string"
           },
           "started_at": {
             "anyOf": [
@@ -1967,7 +1935,27 @@
             "type": "string"
           },
           "tests": {
-            "$ref": "#/components/schemas/RunTestsSummary"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunTestCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "triage": {
+            "$ref": "#/components/schemas/TriageCountsOut"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/RunVariantOut"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/RunVerdictOut"
           },
           "workflow_name": {
             "title": "Workflow Name",
@@ -1976,27 +1964,59 @@
         },
         "required": [
           "id",
-          "repo_id",
           "github_run_id",
+          "run_number",
           "run_attempt",
           "workflow_name",
-          "head_sha",
-          "head_branch",
+          "branch",
           "event",
+          "head_sha",
+          "short_sha",
           "status",
           "conclusion",
           "created_at",
           "started_at",
           "completed_at",
-          "duration_s",
+          "duration_seconds",
+          "html_url",
+          "tests",
+          "triage",
           "jobs",
-          "tests"
+          "variants",
+          "failures",
+          "verdict"
         ],
         "title": "RunDetailOut",
         "type": "object"
       },
       "RunFailureOut": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "category_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "rules"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Source"
+          },
           "failure_id": {
             "title": "Failure Id",
             "type": "integer"
@@ -2033,6 +2053,25 @@
             "title": "Is First Occurrence",
             "type": "boolean"
           },
+          "kind": {
+            "enum": [
+              "test",
+              "job"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "test_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Test Id"
+          },
           "test_name": {
             "anyOf": [
               {
@@ -2046,6 +2085,16 @@
           },
           "title": {
             "title": "Title",
+            "type": "string"
+          },
+          "triage": {
+            "enum": [
+              "regression",
+              "new",
+              "known_flaky",
+              "seen_before"
+            ],
+            "title": "Triage",
             "type": "string"
           },
           "variant": {
@@ -2063,19 +2112,35 @@
         "required": [
           "failure_id",
           "group_id",
+          "kind",
           "title",
+          "test_id",
           "test_name",
           "variant",
           "group_occurrence_count",
           "group_first_seen_at",
           "group_status",
-          "is_first_occurrence"
+          "is_first_occurrence",
+          "category",
+          "category_source",
+          "triage"
         ],
         "title": "RunFailureOut",
         "type": "object"
       },
-      "RunOut": {
+      "RunItemOut": {
         "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
           "completed_at": {
             "anyOf": [
               {
@@ -2104,7 +2169,7 @@
             "title": "Created At",
             "type": "string"
           },
-          "duration_s": {
+          "duration_seconds": {
             "anyOf": [
               {
                 "type": "integer"
@@ -2113,7 +2178,7 @@
                 "type": "null"
               }
             ],
-            "title": "Duration S"
+            "title": "Duration Seconds"
           },
           "event": {
             "title": "Event",
@@ -2123,32 +2188,36 @@
             "title": "Github Run Id",
             "type": "integer"
           },
-          "head_branch": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Head Branch"
-          },
           "head_sha": {
             "title": "Head Sha",
+            "type": "string"
+          },
+          "html_url": {
+            "title": "Html Url",
             "type": "string"
           },
           "id": {
             "title": "Id",
             "type": "integer"
           },
-          "repo_id": {
-            "title": "Repo Id",
-            "type": "integer"
-          },
           "run_attempt": {
             "title": "Run Attempt",
             "type": "integer"
+          },
+          "run_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Number"
+          },
+          "short_sha": {
+            "title": "Short Sha",
+            "type": "string"
           },
           "started_at": {
             "anyOf": [
@@ -2166,6 +2235,19 @@
             "title": "Status",
             "type": "string"
           },
+          "tests": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunTestCountsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "triage": {
+            "$ref": "#/components/schemas/TriageCountsOut"
+          },
           "workflow_name": {
             "title": "Workflow Name",
             "type": "string"
@@ -2173,21 +2255,180 @@
         },
         "required": [
           "id",
-          "repo_id",
           "github_run_id",
+          "run_number",
           "run_attempt",
           "workflow_name",
-          "head_sha",
-          "head_branch",
+          "branch",
           "event",
+          "head_sha",
+          "short_sha",
           "status",
           "conclusion",
           "created_at",
           "started_at",
           "completed_at",
-          "duration_s"
+          "duration_seconds",
+          "html_url",
+          "tests",
+          "triage"
         ],
-        "title": "RunOut",
+        "title": "RunItemOut",
+        "type": "object"
+      },
+      "RunJobOut": {
+        "properties": {
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "failed_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed Step"
+          },
+          "github_job_id": {
+            "title": "Github Job Id",
+            "type": "integer"
+          },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "run_id": {
+            "title": "Run Id",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run_id",
+          "github_job_id",
+          "name",
+          "status",
+          "conclusion",
+          "started_at",
+          "completed_at",
+          "failed_step",
+          "duration_seconds",
+          "html_url"
+        ],
+        "title": "RunJobOut",
+        "type": "object"
+      },
+      "RunPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RunItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "RunPageOut",
+        "type": "object"
+      },
+      "RunTestCountsOut": {
+        "description": "Results summed over variants; failed includes errors.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "skipped": {
+            "title": "Skipped",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "failed",
+          "skipped"
+        ],
+        "title": "RunTestCountsOut",
         "type": "object"
       },
       "RunTestOut": {
@@ -2277,37 +2518,81 @@
         "title": "RunTestOut",
         "type": "object"
       },
-      "RunTestsSummary": {
+      "RunVariantOut": {
         "properties": {
-          "error": {
-            "default": 0,
-            "title": "Error",
-            "type": "integer"
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
           },
           "failed": {
-            "default": 0,
             "title": "Failed",
             "type": "integer"
           },
           "passed": {
-            "default": 0,
             "title": "Passed",
             "type": "integer"
           },
           "skipped": {
-            "default": 0,
             "title": "Skipped",
             "type": "integer"
           },
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "variant": {
+            "title": "Variant",
+            "type": "string"
           }
         },
         "required": [
-          "total"
+          "variant",
+          "passed",
+          "failed",
+          "skipped",
+          "total",
+          "duration_ms"
         ],
-        "title": "RunTestsSummary",
+        "title": "RunVariantOut",
+        "type": "object"
+      },
+      "RunVerdictOut": {
+        "properties": {
+          "failed_jobs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Failed Jobs",
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "passed",
+              "all_known_flaky",
+              "needs_attention",
+              "no_test_data"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text",
+          "failed_jobs"
+        ],
+        "title": "RunVerdictOut",
         "type": "object"
       },
       "SameCommitOut": {
@@ -3136,6 +3421,33 @@
         "title": "TrendDayOut",
         "type": "object"
       },
+      "TriageCountsOut": {
+        "description": "Distinct failure groups in the run per triage label.",
+        "properties": {
+          "known_flaky": {
+            "default": 0,
+            "title": "Known Flaky",
+            "type": "integer"
+          },
+          "new": {
+            "default": 0,
+            "title": "New",
+            "type": "integer"
+          },
+          "regression": {
+            "default": 0,
+            "title": "Regression",
+            "type": "integer"
+          },
+          "seen_before": {
+            "default": 0,
+            "title": "Seen Before",
+            "type": "integer"
+          }
+        },
+        "title": "TriageCountsOut",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -3481,6 +3793,7 @@
     },
     "/api/health": {
       "get": {
+        "description": "schema: \"ok\" at the code's head revision, \"outdated\" otherwise, \"unknown\" if the\ndatabase cannot be reached (the API itself is still up).",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -3687,6 +4000,53 @@
           }
         },
         "summary": "Get Repo",
+        "tags": [
+          "repositories"
+        ]
+      }
+    },
+    "/api/repos/{repo_id}/branches": {
+      "get": {
+        "description": "Branches that have runs, with run counts; the default branch comes first.",
+        "operationId": "list_branches_api_repos__repo_id__branches_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BranchOut"
+                  },
+                  "title": "Response List Branches Api Repos  Repo Id  Branches Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Branches",
         "tags": [
           "repositories"
         ]
@@ -4151,6 +4511,7 @@
     },
     "/api/repos/{repo_id}/runs": {
       "get": {
+        "description": "Newest first, with test counts and triage counts per run.",
         "operationId": "list_runs_api_repos__repo_id__runs_get",
         "parameters": [
           {
@@ -4180,6 +4541,38 @@
           },
           {
             "in": "query",
+            "name": "conclusion",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "success",
+                "failure",
+                "cancelled",
+                "all"
+              ],
+              "title": "Conclusion",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          {
+            "in": "query",
             "name": "status",
             "required": false,
             "schema": {
@@ -4196,40 +4589,24 @@
           },
           {
             "in": "query",
-            "name": "conclusion",
+            "name": "page",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Conclusion"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
+              "default": 1,
               "minimum": 1,
-              "title": "Limit",
+              "title": "Page",
               "type": "integer"
             }
           },
           {
             "in": "query",
-            "name": "offset",
+            "name": "page_size",
             "required": false,
             "schema": {
-              "default": 0,
-              "minimum": 0,
-              "title": "Offset",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
               "type": "integer"
             }
           }
@@ -4239,11 +4616,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/RunOut"
-                  },
-                  "title": "Response List Runs Api Repos  Repo Id  Runs Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/RunPageOut"
                 }
               }
             },
@@ -4489,6 +4862,7 @@
     },
     "/api/runs/{run_id}": {
       "get": {
+        "description": "The list fields plus jobs, per-variant test counts, triaged failures and a verdict.",
         "operationId": "get_run_api_runs__run_id__get",
         "parameters": [
           {

@@ -301,7 +301,19 @@ def resolved_failure(client, clean_db, fake_github):
         yield failing_run
 
 
-def test_new_run_after_resolution_reopens_group(resolved_failure, clean_db, caplog, monkeypatch):
+def _reopen_flags(clean_db) -> list[tuple[int, bool]]:
+    """(run id, reopened_group) of every occurrence, oldest run first."""
+    with Session(clean_db) as db:
+        return db.execute(
+            select(models.Failure.run_id, models.Failure.reopened_group)
+            .join(models.WorkflowRun, models.WorkflowRun.id == models.Failure.run_id)
+            .order_by(models.WorkflowRun.created_at)
+        ).all()
+
+
+def test_new_run_after_resolution_reopens_group(
+    resolved_failure, client, clean_db, caplog, monkeypatch
+):
     # The migration fixture's logging config disables loggers that already exist.
     monkeypatch.setattr(failure_grouping.logger, "disabled", False)
     # The database wrote resolved_at, so "after the resolution" is measured on its clock.
@@ -311,14 +323,22 @@ def test_new_run_after_resolution_reopens_group(resolved_failure, clean_db, capl
     assert (group.status, group.reopened_count, group.resolved_at) == ("open", 1, None)
     assert group.occurrence_count == 2
     assert f"group {group.id} regressed" in caplog.text
+    # Only the occurrence that reopened the group is marked, so only that run is a regression.
+    (first_run, first_flag), (reopening_run, reopening_flag) = _reopen_flags(clean_db)
+    assert (first_flag, reopening_flag) == (False, True)
+    (failure,) = client.get(f"/api/runs/{reopening_run}/failures").json()
+    assert failure["triage"] == "regression"
+    (original,) = client.get(f"/api/runs/{first_run}/failures").json()
+    assert original["triage"] == "new"
 
 
-def test_old_run_does_not_reopen_group(resolved_failure):
+def test_old_run_does_not_reopen_group(resolved_failure, clean_db):
     # started_at is missing, so created_at (a day before the resolution) is used.
     group = resolved_failure(hours_ago=24, started_at=None)
     assert (group.status, group.reopened_count) == ("resolved", 0)
     assert group.resolved_at is not None
     assert group.occurrence_count == 2
+    assert [flag for _, flag in _reopen_flags(clean_db)] == [False, False]
 
 
 def test_run_failures_mark_first_occurrence(client, seeded):

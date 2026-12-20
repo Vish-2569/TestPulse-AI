@@ -207,12 +207,14 @@ def _refresh_group_stats(db: Session, group_ids: set[int]) -> None:
     )
 
 
-def _reopen_regressions(db: Session, group_ids: set[int], run_started_at) -> None:
-    """Reopen resolved groups that failed again in a run started after they were resolved.
+def _reopen_regressions(db: Session, group_ids: set[int], run: WorkflowRun) -> None:
+    """Reopen resolved groups that failed again in a run started after they were resolved,
+    and mark this run's occurrences of them as the ones that reopened the group.
 
     Occurrences from runs that started before the fix was marked resolved are history,
     not regressions, so they leave the group resolved.
     """
+    run_started_at = run.started_at or run.created_at
     reopened = db.scalars(
         update(FailureGroup)
         .where(
@@ -228,6 +230,13 @@ def _reopen_regressions(db: Session, group_ids: set[int], run_started_at) -> Non
         .returning(FailureGroup.id)
         .execution_options(synchronize_session=False)
     ).all()
+    if reopened:
+        db.execute(
+            update(Failure)
+            .where(Failure.run_id == run.id, Failure.group_id.in_(reopened))
+            .values(reopened_group=True)
+            .execution_options(synchronize_session=False)
+        )
     for group_id in reopened:
         logger.warning("group %s regressed", group_id)
 
@@ -294,7 +303,7 @@ def process_run_failures(
         if group_ids:
             _refresh_group_stats(db, group_ids)
         if updated:
-            _reopen_regressions(db, updated, run.started_at or run.created_at)
+            _reopen_regressions(db, updated, run)
         # Rules categorise every new group, so this does not depend on AI_ENABLED.
         for group_id in sorted(created):
             enqueue_analysis(db, group_id)

@@ -280,8 +280,20 @@ def set_status(db: Session, group_id: int, status: str) -> bool:
     return updated.rowcount > 0
 
 
-def run_failures(db: Session, run_id: int):
-    groups_in_run = select(Failure.group_id).where(Failure.run_id == run_id)
+TRIAGE_ORDER = ("regression", "new", "known_flaky", "seen_before")
+
+
+def failure_triage(run_ids: list[int]):
+    """One row per failure of the given runs with its triage label.
+
+    regression  - this occurrence reopened its resolved group (Failure.reopened_group)
+    new         - the run holds the group's first occurrence
+    known_flaky - the test is currently scored "flaky" on the default branch. Flaky scores
+                  keep no history, so this is the state now, not at the time of the run.
+    seen_before - anything else
+    The first matching label wins, in that order.
+    """
+    groups_in_runs = select(Failure.group_id).where(Failure.run_id.in_(run_ids))
     first_runs = (
         select(
             Failure.group_id.label("group_id"),
@@ -290,30 +302,60 @@ def run_failures(db: Session, run_id: int):
             ].label("first_run_id"),
         )
         .join(WorkflowRun, WorkflowRun.id == Failure.run_id)
-        .where(Failure.group_id.in_(groups_in_run))
+        .where(Failure.group_id.in_(groups_in_runs))
         .group_by(Failure.group_id)
         .subquery("first_runs")
     )
-    rows = (
-        db.execute(
-            select(
-                Failure.id.label("failure_id"),
-                FailureGroup.id.label("group_id"),
-                FailureGroup.title,
-                TEST_NAME.label("test_name"),
-                Failure.variant,
-                FailureGroup.occurrence_count.label("group_occurrence_count"),
-                FailureGroup.first_seen_at.label("group_first_seen_at"),
-                FailureGroup.status.label("group_status"),
-                (first_runs.c.first_run_id == run_id).label("is_first_occurrence"),
-            )
-            .join(FailureGroup, FailureGroup.id == Failure.group_id)
-            .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
-            .join(first_runs, first_runs.c.group_id == FailureGroup.id)
-            .where(Failure.run_id == run_id)
-            .order_by(FailureGroup.occurrence_count.desc(), Failure.id)
-        )
-        .mappings()
-        .all()
+    label = case(
+        (Failure.reopened_group, "regression"),
+        (first_runs.c.first_run_id == Failure.run_id, "new"),
+        (FlakyScore.state == "flaky", "known_flaky"),
+        else_="seen_before",
     )
-    return with_display_titles(db, rows, id_key="group_id")
+    return (
+        select(
+            Failure.id.label("failure_id"),
+            Failure.run_id.label("run_id"),
+            Failure.group_id.label("group_id"),
+            first_runs.c.first_run_id,
+            label.label("triage"),
+        )
+        .join(first_runs, first_runs.c.group_id == Failure.group_id)
+        .join(FailureGroup, FailureGroup.id == Failure.group_id)
+        .outerjoin(FlakyScore, FlakyScore.test_case_id == FailureGroup.test_case_id)
+        .where(Failure.run_id.in_(run_ids))
+        .subquery("triage")
+    )
+
+
+def run_failures(db: Session, run_id: int):
+    """The run's failures, most urgent triage label first."""
+    triage = failure_triage([run_id])
+    badges = analysis_badges()
+    priority = case(
+        {label: index for index, label in enumerate(TRIAGE_ORDER)}, value=triage.c.triage
+    )
+    query = (
+        select(
+            Failure.id.label("failure_id"),
+            FailureGroup.id.label("group_id"),
+            FailureGroup.kind,
+            FailureGroup.title,
+            FailureGroup.test_case_id.label("test_id"),
+            TEST_NAME.label("test_name"),
+            Failure.variant,
+            FailureGroup.occurrence_count.label("group_occurrence_count"),
+            FailureGroup.first_seen_at.label("group_first_seen_at"),
+            FailureGroup.status.label("group_status"),
+            (triage.c.first_run_id == run_id).label("is_first_occurrence"),
+            triage.c.triage,
+            *badges.columns(),
+        )
+        .join(triage, triage.c.failure_id == Failure.id)
+        .join(FailureGroup, FailureGroup.id == Failure.group_id)
+        .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
+    )
+    query = badges.join(query, FailureGroup.id).order_by(
+        priority, FailureGroup.occurrence_count.desc(), Failure.id
+    )
+    return with_display_titles(db, db.execute(query).mappings().all(), id_key="group_id")
