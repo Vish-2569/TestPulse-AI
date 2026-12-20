@@ -1,4 +1,5 @@
-from datetime import datetime
+from datetime import date, datetime
+from enum import IntEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
@@ -316,3 +317,80 @@ class RunFailureOut(BaseModel):
     group_first_seen_at: datetime | None
     group_status: GroupStatus
     is_first_occurrence: bool
+
+
+class SummaryWindow(IntEnum):
+    """Allowed overview windows, in days."""
+
+    week = 7
+    fortnight = 14
+    month = 30
+
+
+class TrendDayOut(BaseModel):
+    date: date
+    passed: int
+    failed: int
+
+
+class SummaryAIOut(BaseModel):
+    # Groups whose preferred analysis is a usable AI answer (verified or weak).
+    groups_with_analysis: int
+    # Groups that have both a usable AI answer and a rules result.
+    groups_compared: int
+    agreement_rate: float | None
+
+
+class SummaryFailureGroupOut(BaseModel):
+    id: int
+    title: str
+    kind: Literal["test", "job"]
+    occurrences: int
+    last_seen: datetime | None
+    category: str | None
+    category_source: Literal["ai", "rules"] | None
+    agreement: bool | None
+
+
+class SummaryFlakyTestOut(BaseModel):
+    test_case_id: int
+    name: str
+    score: float
+    state: FlakyState
+    runs: int
+    failures: int
+
+
+class SummaryRunOut(BaseModel):
+    id: int
+    github_run_id: int
+    run_attempt: int
+    workflow_name: str
+    branch: str | None
+    status: str
+    conclusion: str | None
+    created_at: datetime
+    started_at: datetime | None
+    duration_seconds: int | None
+    html_url: str
+
+
+class RepoSummaryOut(BaseModel):
+    repo_id: int
+    days: int
+    default_branch: str
+    window_start: datetime
+    run_success_rate: float | None
+    runs_succeeded: int
+    runs_failed: int
+    median_run_duration_seconds: float | None
+    open_failure_groups: int
+    new_failure_groups: int
+    flaky_tests: int
+    failing_tests: int
+    ai: SummaryAIOut
+    last_synced_at: datetime | None
+    trend: list[TrendDayOut]
+    top_failure_groups: list[SummaryFailureGroupOut]
+    top_flaky_tests: list[SummaryFlakyTestOut]
+    latest_runs: list[SummaryRunOut]

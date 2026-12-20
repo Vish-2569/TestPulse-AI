@@ -1305,6 +1305,138 @@
         "title": "RepoOut",
         "type": "object"
       },
+      "RepoSummaryOut": {
+        "properties": {
+          "ai": {
+            "$ref": "#/components/schemas/SummaryAIOut"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "default_branch": {
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "failing_tests": {
+            "title": "Failing Tests",
+            "type": "integer"
+          },
+          "flaky_tests": {
+            "title": "Flaky Tests",
+            "type": "integer"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "latest_runs": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryRunOut"
+            },
+            "title": "Latest Runs",
+            "type": "array"
+          },
+          "median_run_duration_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Run Duration Seconds"
+          },
+          "new_failure_groups": {
+            "title": "New Failure Groups",
+            "type": "integer"
+          },
+          "open_failure_groups": {
+            "title": "Open Failure Groups",
+            "type": "integer"
+          },
+          "repo_id": {
+            "title": "Repo Id",
+            "type": "integer"
+          },
+          "run_success_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Success Rate"
+          },
+          "runs_failed": {
+            "title": "Runs Failed",
+            "type": "integer"
+          },
+          "runs_succeeded": {
+            "title": "Runs Succeeded",
+            "type": "integer"
+          },
+          "top_failure_groups": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryFailureGroupOut"
+            },
+            "title": "Top Failure Groups",
+            "type": "array"
+          },
+          "top_flaky_tests": {
+            "items": {
+              "$ref": "#/components/schemas/SummaryFlakyTestOut"
+            },
+            "title": "Top Flaky Tests",
+            "type": "array"
+          },
+          "trend": {
+            "items": {
+              "$ref": "#/components/schemas/TrendDayOut"
+            },
+            "title": "Trend",
+            "type": "array"
+          },
+          "window_start": {
+            "format": "date-time",
+            "title": "Window Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo_id",
+          "days",
+          "default_branch",
+          "window_start",
+          "run_success_rate",
+          "runs_succeeded",
+          "runs_failed",
+          "median_run_duration_seconds",
+          "open_failure_groups",
+          "new_failure_groups",
+          "flaky_tests",
+          "failing_tests",
+          "ai",
+          "last_synced_at",
+          "trend",
+          "top_failure_groups",
+          "top_flaky_tests",
+          "latest_runs"
+        ],
+        "title": "RepoSummaryOut",
+        "type": "object"
+      },
       "RunDetailOut": {
         "properties": {
           "completed_at": {
@@ -1748,6 +1880,268 @@
         "title": "RunTestsSummary",
         "type": "object"
       },
+      "SummaryAIOut": {
+        "properties": {
+          "agreement_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement Rate"
+          },
+          "groups_compared": {
+            "title": "Groups Compared",
+            "type": "integer"
+          },
+          "groups_with_analysis": {
+            "title": "Groups With Analysis",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "groups_with_analysis",
+          "groups_compared",
+          "agreement_rate"
+        ],
+        "title": "SummaryAIOut",
+        "type": "object"
+      },
+      "SummaryFailureGroupOut": {
+        "properties": {
+          "agreement": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agreement"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "category_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "ai",
+                  "rules"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Source"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "test",
+              "job"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen"
+          },
+          "occurrences": {
+            "title": "Occurrences",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "occurrences",
+          "last_seen",
+          "category",
+          "category_source",
+          "agreement"
+        ],
+        "title": "SummaryFailureGroupOut",
+        "type": "object"
+      },
+      "SummaryFlakyTestOut": {
+        "properties": {
+          "failures": {
+            "title": "Failures",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "runs": {
+            "title": "Runs",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "state": {
+            "enum": [
+              "flaky",
+              "failing",
+              "stable",
+              "insufficient_data"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "test_case_id": {
+            "title": "Test Case Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "test_case_id",
+          "name",
+          "score",
+          "state",
+          "runs",
+          "failures"
+        ],
+        "title": "SummaryFlakyTestOut",
+        "type": "object"
+      },
+      "SummaryRunOut": {
+        "properties": {
+          "branch": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Branch"
+          },
+          "conclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "github_run_id": {
+            "title": "Github Run Id",
+            "type": "integer"
+          },
+          "html_url": {
+            "title": "Html Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "run_attempt": {
+            "title": "Run Attempt",
+            "type": "integer"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "workflow_name": {
+            "title": "Workflow Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "github_run_id",
+          "run_attempt",
+          "workflow_name",
+          "branch",
+          "status",
+          "conclusion",
+          "created_at",
+          "started_at",
+          "duration_seconds",
+          "html_url"
+        ],
+        "title": "SummaryRunOut",
+        "type": "object"
+      },
+      "SummaryWindow": {
+        "description": "Allowed overview windows, in days.",
+        "enum": [
+          7,
+          14,
+          30
+        ],
+        "title": "SummaryWindow",
+        "type": "integer"
+      },
       "TestDetailOut": {
         "properties": {
           "by_variant": {
@@ -2137,6 +2531,30 @@
           "last_failed_at"
         ],
         "title": "TestStatsOut",
+        "type": "object"
+      },
+      "TrendDayOut": {
+        "properties": {
+          "date": {
+            "format": "date",
+            "title": "Date",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "date",
+          "passed",
+          "failed"
+        ],
+        "title": "TrendDayOut",
         "type": "object"
       },
       "ValidationError": {
@@ -3186,6 +3604,58 @@
           }
         },
         "summary": "List Runs",
+        "tags": [
+          "repositories"
+        ]
+      }
+    },
+    "/api/repos/{repo_id}/summary": {
+      "get": {
+        "description": "KPIs, a daily trend and top lists for the overview page; see app.services.repo_summary.",
+        "operationId": "get_repo_summary_api_repos__repo_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SummaryWindow",
+              "default": 14
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepoSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Repo Summary",
         "tags": [
           "repositories"
         ]

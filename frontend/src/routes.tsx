@@ -2,7 +2,8 @@ import type { RouteObject } from 'react-router'
 import { AppLayout } from './layout/AppLayout'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
-import { FailureGroupPage, FailuresPage, FlakyPage, OverviewPage, RunsPage } from './pages/placeholders'
+import { OverviewPage } from './pages/overview/OverviewPage'
+import { FailureGroupPage, FailuresPage, FlakyPage, RunsPage } from './pages/placeholders'
 import { RepoRoute } from './pages/RepoRoute'
 
 /** Shared by the browser router (main.tsx) and memory routers in tests. */

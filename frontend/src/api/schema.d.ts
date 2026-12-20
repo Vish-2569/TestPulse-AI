@@ -229,6 +229,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/repos/{repo_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repo Summary
+         * @description KPIs, a daily trend and top lists for the overview page; see app.services.repo_summary.
+         */
+        get: operations["get_repo_summary_api_repos__repo_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos/{repo_id}/sync": {
         parameters: {
             query?: never;
@@ -763,6 +783,47 @@ export interface components {
             /** Owner */
             owner: string;
         };
+        /** RepoSummaryOut */
+        RepoSummaryOut: {
+            ai: components["schemas"]["SummaryAIOut"];
+            /** Days */
+            days: number;
+            /** Default Branch */
+            default_branch: string;
+            /** Failing Tests */
+            failing_tests: number;
+            /** Flaky Tests */
+            flaky_tests: number;
+            /** Last Synced At */
+            last_synced_at: string | null;
+            /** Latest Runs */
+            latest_runs: components["schemas"]["SummaryRunOut"][];
+            /** Median Run Duration Seconds */
+            median_run_duration_seconds: number | null;
+            /** New Failure Groups */
+            new_failure_groups: number;
+            /** Open Failure Groups */
+            open_failure_groups: number;
+            /** Repo Id */
+            repo_id: number;
+            /** Run Success Rate */
+            run_success_rate: number | null;
+            /** Runs Failed */
+            runs_failed: number;
+            /** Runs Succeeded */
+            runs_succeeded: number;
+            /** Top Failure Groups */
+            top_failure_groups: components["schemas"]["SummaryFailureGroupOut"][];
+            /** Top Flaky Tests */
+            top_flaky_tests: components["schemas"]["SummaryFlakyTestOut"][];
+            /** Trend */
+            trend: components["schemas"]["TrendDayOut"][];
+            /**
+             * Window Start
+             * Format: date-time
+             */
+            window_start: string;
+        };
         /** RunDetailOut */
         RunDetailOut: {
             /** Completed At */
@@ -907,6 +968,89 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** SummaryAIOut */
+        SummaryAIOut: {
+            /** Agreement Rate */
+            agreement_rate: number | null;
+            /** Groups Compared */
+            groups_compared: number;
+            /** Groups With Analysis */
+            groups_with_analysis: number;
+        };
+        /** SummaryFailureGroupOut */
+        SummaryFailureGroupOut: {
+            /** Agreement */
+            agreement: boolean | null;
+            /** Category */
+            category: string | null;
+            /** Category Source */
+            category_source: ("ai" | "rules") | null;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "test" | "job";
+            /** Last Seen */
+            last_seen: string | null;
+            /** Occurrences */
+            occurrences: number;
+            /** Title */
+            title: string;
+        };
+        /** SummaryFlakyTestOut */
+        SummaryFlakyTestOut: {
+            /** Failures */
+            failures: number;
+            /** Name */
+            name: string;
+            /** Runs */
+            runs: number;
+            /** Score */
+            score: number;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "flaky" | "failing" | "stable" | "insufficient_data";
+            /** Test Case Id */
+            test_case_id: number;
+        };
+        /** SummaryRunOut */
+        SummaryRunOut: {
+            /** Branch */
+            branch: string | null;
+            /** Conclusion */
+            conclusion: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            /** Github Run Id */
+            github_run_id: number;
+            /** Html Url */
+            html_url: string;
+            /** Id */
+            id: number;
+            /** Run Attempt */
+            run_attempt: number;
+            /** Started At */
+            started_at: string | null;
+            /** Status */
+            status: string;
+            /** Workflow Name */
+            workflow_name: string;
+        };
+        /**
+         * SummaryWindow
+         * @description Allowed overview windows, in days.
+         * @enum {integer}
+         */
+        SummaryWindow: 7 | 14 | 30;
         /** TestDetailOut */
         TestDetailOut: {
             /** By Variant */
@@ -1004,6 +1148,18 @@ export interface components {
             test_case_id: number;
             /** Total */
             total: number;
+        };
+        /** TrendDayOut */
+        TrendDayOut: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Failed */
+            failed: number;
+            /** Passed */
+            passed: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1575,6 +1731,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_repo_summary_api_repos__repo_id__summary_get: {
+        parameters: {
+            query?: {
+                days?: components["schemas"]["SummaryWindow"];
+            };
+            header?: never;
+            path: {
+                repo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSummaryOut"];
                 };
             };
             /** @description Validation Error */

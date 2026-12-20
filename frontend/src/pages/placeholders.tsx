@@ -2,10 +2,6 @@ import { useParams } from 'react-router'
 import { EmptyState } from '../components/EmptyState'
 import { PagePlaceholder } from './PagePlaceholder'
 
-export function OverviewPage() {
-  return <PagePlaceholder title="Overview" />
-}
-
 export function FailuresPage() {
   return <PagePlaceholder title="Failure groups" />
 }

@@ -6,6 +6,8 @@ export const API_TIMEOUT_MS = 15_000
 
 export type Health = paths['/api/health']['get']['responses'][200]['content']['application/json']
 export type Repo = components['schemas']['RepoOut']
+export type RepoSummary = components['schemas']['RepoSummaryOut']
+export type SummaryWindow = components['schemas']['SummaryWindow']
 
 export type ApiErrorKind = 'http' | 'network' | 'timeout'
 
@@ -109,5 +111,7 @@ export const api = {
   health: (signal?: AbortSignal) => request<Health>('/health', { signal }),
   repos: {
     list: (signal?: AbortSignal) => request<Repo[]>('/repos', { signal }),
+    summary: (repoId: number, days: SummaryWindow, signal?: AbortSignal) =>
+      request<RepoSummary>(`/repos/${repoId}/summary?days=${days}`, { signal }),
   },
 }

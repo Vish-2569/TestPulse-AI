@@ -11,8 +11,16 @@ from app.db import get_db
 from app.github_client import GitHubClient, GitHubError, get_github_client
 from app.models import Repository, WorkflowRun
 from app.queue import enqueue, enqueue_sync
-from app.schemas import RepoConnect, RepoOut, RunOut, TestStatsOut
+from app.schemas import (
+    RepoConnect,
+    RepoOut,
+    RepoSummaryOut,
+    RunOut,
+    SummaryWindow,
+    TestStatsOut,
+)
 from app.services import result_stats
+from app.services.repo_summary import repo_summary
 
 router = APIRouter(prefix="/api/repos", tags=["repositories"])
 Database = Annotated[Session, Depends(get_db)]
@@ -85,6 +93,14 @@ def _get_repo_or_404(db: Session, repo_id: int) -> Repository:
 @router.get("/{repo_id}", response_model=RepoOut)
 def get_repo(repo_id: int, db: Database) -> Repository:
     return _get_repo_or_404(db, repo_id)
+
+
+@router.get("/{repo_id}/summary", response_model=RepoSummaryOut)
+def get_repo_summary(
+    repo_id: int, db: Database, days: SummaryWindow = SummaryWindow.fortnight
+) -> dict:
+    """KPIs, a daily trend and top lists for the overview page; see app.services.repo_summary."""
+    return repo_summary(db, _get_repo_or_404(db, repo_id), int(days))
 
 
 @router.delete("/{repo_id}", status_code=status.HTTP_204_NO_CONTENT)

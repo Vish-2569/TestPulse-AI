@@ -8,14 +8,15 @@ const STYLES: Record<Status, { label: string; symbol: string; className: string 
   unknown: { label: 'Unknown', symbol: '?', className: 'border-slate-200 bg-slate-50 text-slate-700' },
 }
 
-export function StatusBadge({ status }: { status: Status }) {
+/** label overrides the default text, e.g. "In progress" or "Cancelled" for an unknown result. */
+export function StatusBadge({ status, label }: { status: Status; label?: string }) {
   const style = STYLES[status]
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${style.className}`}
     >
       <span aria-hidden="true">{style.symbol}</span>
-      {style.label}
+      {label ?? style.label}
     </span>
   )
 }

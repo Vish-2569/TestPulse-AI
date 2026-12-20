@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw/http'
 import { setupServer } from 'msw/node'
 import type { Health, Repo } from '../api/client'
+import { summaryFixture } from './fixtures'
 
 export const repos: Repo[] = [
   {
@@ -26,6 +27,10 @@ const health: Health = { status: 'ok', version: '0.1.0' }
 export const defaultHandlers = [
   http.get('/api/health', () => HttpResponse.json(health)),
   http.get('/api/repos', () => HttpResponse.json(repos)),
+  http.get('/api/repos/:repoId/summary', ({ request, params }) => {
+    const days = Number(new URL(request.url).searchParams.get('days') ?? 14)
+    return HttpResponse.json(summaryFixture(days, { repo_id: Number(params.repoId) }))
+  }),
 ]
 
 /** No real backend: any request without a handler fails the test. */

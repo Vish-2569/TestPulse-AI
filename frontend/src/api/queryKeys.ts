@@ -4,5 +4,6 @@ export const queryKeys = {
   repos: {
     all: ['repos'] as const,
     detail: (repoId: number) => ['repos', repoId] as const,
+    summary: (repoId: number, days: number) => ['repos', repoId, 'summary', days] as const,
   },
 }
