@@ -2,6 +2,8 @@
 
 import logging
 import time
+from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import httpx
@@ -42,9 +44,20 @@ class AIUnavailable(AIError):
 class AIResponseInvalid(AIError):
     """The reply is not valid JSON for AnalysisOut. raw_text keeps the reply."""
 
-    def __init__(self, message: str, raw_text: str) -> None:
+    def __init__(
+        self,
+        message: str,
+        raw_text: str,
+        *,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        latency_ms: int = 0,
+    ) -> None:
         super().__init__(message)
         self.raw_text = raw_text
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+        self.latency_ms = latency_ms
 
 
 @dataclass
@@ -147,7 +160,11 @@ class GeminiClient:
             analysis = AnalysisOut.model_validate_json(text)
         except ValidationError as exc:
             raise AIResponseInvalid(
-                f"Gemini reply does not match AnalysisOut ({exc.error_count()} errors)", text
+                f"Gemini reply does not match AnalysisOut ({exc.error_count()} errors)",
+                text,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                latency_ms=latency_ms,
             ) from exc
         return AIResult(
             analysis=analysis,
@@ -160,16 +177,19 @@ class GeminiClient:
 
 
 class FakeAIClient:
-    """Test double: returns a configured analysis or raises a configured error."""
+    """Repeat a configured reply, or consume an explicit sequence of replies and errors."""
 
     def __init__(
         self,
         analysis: AnalysisOut | None = None,
         error: Exception | None = None,
         model: str = "fake-model",
+        *,
+        responses: Iterable[AnalysisOut | AIResult | Exception] | None = None,
     ) -> None:
-        if analysis is None and error is None:
-            raise ValueError("FakeAIClient needs an analysis or an error")
+        self._responses = deque(responses) if responses is not None else None
+        if not self._responses and analysis is None and error is None:
+            raise ValueError("FakeAIClient needs an analysis, an error or queued responses")
         self.analysis = analysis
         self.error = error
         self.model = model
@@ -183,11 +203,19 @@ class FakeAIClient:
     def analyze(self, prompt: BuiltPrompt | str) -> AIResult:
         self.calls += 1
         self.prompts.append(prompt)
-        if self.error is not None:
-            raise self.error
+        if self._responses is not None:
+            if not self._responses:
+                raise AssertionError("Unexpected AI call: response queue exhausted")
+            reply = self._responses.popleft()
+        else:
+            reply = self.error if self.error is not None else self.analysis
+        if isinstance(reply, Exception):
+            raise reply
+        if isinstance(reply, AIResult):
+            return reply
         return AIResult(
-            analysis=self.analysis,
-            raw_text=self.analysis.model_dump_json(),
+            analysis=reply,
+            raw_text=reply.model_dump_json(),
             model=self.model,
             input_tokens=None,
             output_tokens=None,

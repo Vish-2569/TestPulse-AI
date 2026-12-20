@@ -1,10 +1,11 @@
-"""Preview a redacted prompt with --show-prompt, or send one request when AI is enabled."""
+"""Preview a prompt offline or run a validated analysis with at most one correction."""
 
 import argparse
 import json
 import sys
 from pathlib import Path
 
+from app.ai.analyze import analyze_failure
 from app.ai.client import AIError, get_ai_client
 from app.ai.prompt import ExcerptLine, FailureContext, build_prompt
 from app.config import get_settings
@@ -56,7 +57,8 @@ def main(argv: list[str] | None = None) -> None:
             "AI is disabled. Set AI_ENABLED=true, GEMINI_API_KEY and GEMINI_MODEL in .env first."
         )
     try:
-        prompt = build_prompt(build_context(inject=args.inject))
+        context = build_context(inject=args.inject)
+        prompt = build_prompt(context)
     except ValueError as exc:
         sys.exit(f"Cannot build prompt: {exc}")
     if args.show_prompt:
@@ -64,13 +66,18 @@ def main(argv: list[str] | None = None) -> None:
         return
     try:
         client = get_ai_client()
-        print(f"Sending {prompt.char_count} characters to {client.model}...")
-        result = client.analyze(prompt)
+        result = analyze_failure(client, prompt, context)
     except AIError as exc:
         sys.exit(f"AI analysis failed: {exc}")
-    print(result.analysis.model_dump_json(indent=2))
+    print(f"status={result.status} attempts={result.attempts}")
+    print(f"errors={result.attempt_errors}")
+    print(f"warnings={result.validation.warnings if result.validation else []}")
+    if result.validation:
+        for number, text in result.validation.evidence_text.items():
+            print(f"L{number}: {text}")
+    print(result.analysis.model_dump_json(indent=2) if result.analysis else "null")
     print(
-        f"model={result.model} input_tokens={result.input_tokens} "
+        f"model={result.model} prompt_version={result.prompt_version} input_tokens={result.input_tokens} "
         f"output_tokens={result.output_tokens} latency_ms={result.latency_ms}"
     )
 
