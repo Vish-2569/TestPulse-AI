@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     AI_TIMEOUT_SECONDS: float = 30.0
     AI_TEMPERATURE: float = 0.2
     AI_MAX_PROMPT_CHARS: int = 12_000
+    AI_MAX_CALLS_PER_DAY: int = 50
 
 
 @lru_cache

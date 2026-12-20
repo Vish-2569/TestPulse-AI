@@ -1,11 +1,15 @@
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
-from app.models import Repository
+from app.models import FailureGroup, Repository
+from app.queue import enqueue_analysis
 from app.schemas import (
+    AIAnalysisOut,
     FailureGroupDetailOut,
     FailureGroupOut,
     FailureGroupStatusIn,
@@ -13,6 +17,7 @@ from app.schemas import (
     FailureOccurrenceOut,
 )
 from app.services import failure_queries
+from app.services.ai_analysis import preferred_analysis
 
 router = APIRouter(tags=["failure-groups"])
 Database = Annotated[Session, Depends(get_db)]
@@ -27,6 +32,29 @@ def _require_repo(db: Session, repo_id: int) -> None:
 
 def _group_not_found() -> HTTPException:
     return HTTPException(status_code=404, detail="Failure group not found")
+
+
+@router.get("/api/failure-groups/{group_id}/analysis", response_model=AIAnalysisOut)
+def get_analysis(group_id: int, db: Database):
+    analysis = preferred_analysis(db, group_id)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="No analysis for this failure group")
+    return analysis
+
+
+@router.post("/api/failure-groups/{group_id}/analysis", status_code=202)
+def request_analysis(group_id: int, db: Database):
+    if not get_settings().AI_ENABLED:
+        if db.get(FailureGroup, group_id) is None:
+            raise _group_not_found()
+        raise HTTPException(status_code=409, detail="AI analysis is disabled (AI_ENABLED=false)")
+    try:
+        job, _ = enqueue_analysis(db, group_id, force=True)
+    except NoResultFound:
+        raise _group_not_found() from None
+    job_id = job.id
+    db.commit()
+    return {"job_id": job_id}
 
 
 @router.get("/api/repos/{repo_id}/failure-groups", response_model=list[FailureGroupOut])

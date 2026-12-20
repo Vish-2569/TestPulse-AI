@@ -3,7 +3,7 @@ from datetime import timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models import IngestJob, Repository
+from app.models import FailureGroup, IngestJob, Repository
 
 
 def enqueue(db: Session, type: str, payload: dict, *, commit: bool = True) -> IngestJob:
@@ -24,11 +24,11 @@ def enqueue_sync(db: Session, repo_id: int) -> tuple[IngestJob, bool]:
 
 
 def enqueue_unique(
-    db: Session, job_type: str, key: str, value: int | str
+    db: Session, job_type: str, key: str, value: int | str, *, options: dict | None = None
 ) -> tuple[IngestJob, bool]:
     """Reuse an active job. The caller holds the corresponding parent row lock."""
     payload = {key: value}
-    job = db.scalar(
+    query = (
         select(IngestJob)
         .where(
             IngestJob.type == job_type,
@@ -38,9 +38,25 @@ def enqueue_unique(
         .order_by(IngestJob.id)
         .limit(1)
     )
+    # Keep a pending job from being claimed while its options are being upgraded.
+    if options is not None:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    job = db.scalar(query)
     if job is not None:
         return job, False
-    return enqueue(db, job_type, payload, commit=False), True
+    return enqueue(db, job_type, {**(options or {}), **payload}, commit=False), True
+
+
+def enqueue_analysis(db: Session, group_id: int, *, force: bool = False) -> tuple[IngestJob, bool]:
+    """Dedupe on group alone; a manual request can upgrade a pending automatic job."""
+    db.scalars(select(FailureGroup.id).where(FailureGroup.id == group_id).with_for_update()).one()
+    job, created = enqueue_unique(
+        db, "analyze_group", "group_id", group_id, options={"force": force}
+    )
+    if not created and force and job.status == "queued" and not job.payload.get("force"):
+        job.payload = {**job.payload, "force": True}
+        db.flush()
+    return job, created
 
 
 def claim_next(db: Session) -> IngestJob | None:

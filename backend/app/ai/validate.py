@@ -67,7 +67,7 @@ def validate_analysis(
 ) -> ValidationResult:
     errors: list[str] = []
     warnings: list[str] = []
-    excerpt = prompt.user.partition("<log_excerpt>")[2].partition("</log_excerpt>")[0]
+    excerpt = prompt.user.partition("<failure_excerpt>")[2].partition("</failure_excerpt>")[0]
     shown = {int(number): text for number, text in _LINE.findall(excerpt)}
     evidence: dict[int, str] = {}
     removed = []

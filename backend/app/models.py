@@ -6,12 +6,13 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -263,3 +264,50 @@ class Failure(Base):
     variant: Mapped[str | None]
     excerpt: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AIAnalysis(Base):
+    """One validated outcome (including rejections) per group, model and prompt version."""
+
+    __tablename__ = "ai_analyses"
+    __table_args__ = (
+        UniqueConstraint(
+            "failure_group_id", "source", "model", "prompt_version", name="uq_ai_analyses_cache"
+        ),
+        CheckConstraint("source = 'ai'", name="ck_ai_analyses_source"),
+        CheckConstraint("excerpt_source IN ('junit', 'log')", name="ck_ai_analyses_excerpt_source"),
+        CheckConstraint("status IN ('verified', 'weak', 'rejected')", name="ck_ai_analyses_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    failure_group_id: Mapped[int] = mapped_column(
+        ForeignKey("failure_groups.id", ondelete="CASCADE")
+    )
+    failure_id: Mapped[int | None] = mapped_column(ForeignKey("failures.id", ondelete="SET NULL"))
+    source: Mapped[str] = mapped_column(server_default="ai")
+    excerpt_source: Mapped[str]
+    status: Mapped[str]
+    category: Mapped[str | None]
+    summary: Mapped[str | None] = mapped_column(Text)
+    likely_cause: Mapped[str | None] = mapped_column(Text)
+    next_step: Mapped[str | None] = mapped_column(Text)
+    evidence_lines: Mapped[list[int]] = mapped_column(ARRAY(Integer), server_default="{}")
+    evidence_text: Mapped[dict[str, str]] = mapped_column(JSONB, server_default="{}")
+    model_confidence: Mapped[float | None]
+    warnings: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    errors: Mapped[list[str]] = mapped_column(JSONB, server_default="[]")
+    attempts: Mapped[int]
+    model: Mapped[str]
+    prompt_version: Mapped[str]
+    prompt_hash: Mapped[str] = mapped_column(String(64))
+    input_tokens: Mapped[int | None]
+    output_tokens: Mapped[int | None]
+    latency_ms: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    @property
+    def evidence(self) -> list[dict]:
+        return [{"line": n, "text": self.evidence_text[str(n)]} for n in self.evidence_lines]

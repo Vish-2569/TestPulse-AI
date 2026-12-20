@@ -9,6 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg, insert
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.github_client import (
     GitHubClient,
     GitHubError,
@@ -17,9 +18,10 @@ from app.github_client import (
     RateLimitLow,
     check_rate_limit,
 )
-from app.log_excerpt import extract_failure_excerpt, render
+from app.log_excerpt import Excerpt, extract_failure_excerpt, render
 from app.models import Failure, FailureGroup, Job, Repository, TestCase, TestResult, WorkflowRun
 from app.normalise import build_signature, is_location_line, normalise_line
+from app.queue import enqueue_analysis
 from app.redaction import redact, redact_excerpt
 
 logger = logging.getLogger(__name__)
@@ -74,7 +76,10 @@ def _test_occurrences(db: Session, run: WorkflowRun) -> list[_Occurrence]:
                 kind="test",
                 identity=f"{case.classname}::{case.name}",
                 signature=build_signature(text) or NO_DETAILS,
-                excerpt=text,
+                # JUnit has no job-log offsets. Cite positions in the original message.
+                excerpt=render(Excerpt(lines=list(enumerate(text.splitlines(), 1))))
+                if text.strip()
+                else "",
                 source="junit",
                 source_key=f"tr:{result.id}",
                 variant=result.variant,
@@ -291,6 +296,9 @@ def process_run_failures(
             _refresh_group_stats(db, group_ids)
         if updated:
             _reopen_regressions(db, updated, run.started_at or run.created_at)
+        if get_settings().AI_ENABLED:
+            for group_id in sorted(created):
+                enqueue_analysis(db, group_id)
         summary["groups_created"] = len(created)
         summary["groups_updated"] = len(updated)
         run.failures_processed_at = func.now()

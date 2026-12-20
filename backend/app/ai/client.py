@@ -14,6 +14,7 @@ from app.ai.schema import AnalysisOut
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
+logging.getLogger("google_genai").setLevel(logging.WARNING)
 
 # google-genai sends requests through httpx2, a fork of httpx with its own exception classes.
 try:
@@ -119,6 +120,7 @@ class GeminiClient:
             model=self.model,
             contents=prompt.user if isinstance(prompt, BuiltPrompt) else prompt,
             config=types.GenerateContentConfig(
+                automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
                 system_instruction=prompt.system if isinstance(prompt, BuiltPrompt) else None,
                 temperature=self._temperature,
                 response_mime_type="application/json",

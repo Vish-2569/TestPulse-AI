@@ -203,6 +203,32 @@ class TestHistoryOut(BaseModel):
 
 
 GroupStatus = Literal["open", "resolved"]
+AIStatus = Literal["verified", "weak", "rejected"]
+
+
+class EvidenceOut(BaseModel):
+    line: int
+    text: str
+
+
+class AIAnalysisOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status: AIStatus
+    excerpt_source: Literal["junit", "log"]
+    category: str | None
+    summary: str | None
+    likely_cause: str | None
+    next_step: str | None
+    evidence: list[EvidenceOut]
+    model: str
+    prompt_version: str
+    model_confidence: float | None
+    warnings: list[str]
+    input_tokens: int | None
+    output_tokens: int | None
+    latency_ms: int
+    created_at: datetime
 
 
 class FailureGroupOut(BaseModel):
@@ -220,6 +246,8 @@ class FailureGroupOut(BaseModel):
     reopened_count: int
     branches: list[str]
     is_new: bool
+    ai_status: AIStatus | None
+    ai_category: str | None
 
 
 class FailureGroupSummaryOut(BaseModel):

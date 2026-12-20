@@ -23,7 +23,16 @@ def repo_url(client):
 
 @pytest.fixture
 def sync(client, repo_url, clean_db, fake_github):
+    sessions = sessionmaker(clean_db)
+    synced_once = False
+
     def process():
+        nonlocal synced_once
+        if synced_once:
+            # Finish prior follow-ups only when another sync needs the queue.
+            # Read-only checks only need the completed sync, not downstream ingestion.
+            while run_once(sessions, lambda: fake_github):
+                pass
         response = client.post(f"{repo_url}/sync")
         assert response.status_code == 202
         assert response.json()["status"] == "queued"
@@ -35,12 +44,10 @@ def sync(client, repo_url, clean_db, fake_github):
             return summary
 
         with patch("app.worker.backfill_repo", side_effect=record_summary):
-            assert run_once(sessionmaker(clean_db), lambda: fake_github)
+            assert run_once(sessions, lambda: fake_github)
         job = client.get(f"/api/jobs/{response.json()['job_id']}").json()
         assert job["status"] == "done"
-        # Finish any follow-up ingestion before this fixture requests another sync.
-        while run_once(sessionmaker(clean_db), lambda: fake_github):
-            pass
+        synced_once = True
         return _write_counts(summary)
 
     return process

@@ -45,7 +45,7 @@ def test_one_correction_only_sends_safe_reasons_and_sums_usage(failure):
     assert result.status == "verified" and result.analysis == answer()
     assert result.attempts == client.calls == 2
     assert result.attempt_errors == ["evidence_not_in_excerpt"]
-    assert (result.model, result.prompt_version) == ("test-model", "v1")
+    assert (result.model, result.prompt_version) == ("test-model", "v2")
     assert (result.input_tokens, result.output_tokens, result.latency_ms) == (260, 53, 100)
     first, second = client.prompts
     assert first == prompt
@@ -132,4 +132,4 @@ def test_smoke_prints_only_validated_evidence_and_analysis(monkeypatch, capsys):
     assert "empty_field" in output and "output_contained_secret" in output
     assert "L207: E" in output and "Simulated inventory sync timeout" in output
     assert "[REDACTED:secret]" in output and "hunter2" not in output
-    assert "model=fake-model prompt_version=v1" in output
+    assert "model=fake-model prompt_version=v2" in output

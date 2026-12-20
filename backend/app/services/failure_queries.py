@@ -8,6 +8,7 @@ from sqlalchemy.dialects.postgresql import aggregate_order_by, array_agg
 from sqlalchemy.orm import Session
 
 from app.models import Failure, FailureGroup, FlakyScore, TestCase, WorkflowRun
+from app.services.ai_analysis import analysis_badges
 
 StatusFilter = Literal["open", "resolved", "all"]
 SortKey = Literal["occurrences", "recent"]
@@ -45,6 +46,7 @@ def _occurrence_stats(branch: str | None):
 
 def _groups_query(branch: str | None = None) -> tuple[Select, object]:
     stats = _occurrence_stats(branch)
+    badges = analysis_badges()
     occurrences = stats.c.branch_count if branch is not None else FailureGroup.occurrence_count
     query = (
         select(
@@ -62,9 +64,12 @@ def _groups_query(branch: str | None = None) -> tuple[Select, object]:
             FailureGroup.reopened_count,
             func.coalesce(stats.c.branches, []).label("branches"),
             IS_NEW.label("is_new"),
+            badges.c.ai_status,
+            badges.c.ai_category,
         )
         .outerjoin(TestCase, TestCase.id == FailureGroup.test_case_id)
         .outerjoin(stats, stats.c.group_id == FailureGroup.id)
+        .outerjoin(badges, badges.c.failure_group_id == FailureGroup.id)
     )
     if branch is not None:
         query = query.where(stats.c.branch_count > 0)

@@ -39,7 +39,11 @@ def _add_tokens(total: int | None, count: int | None) -> int | None:
 
 
 def analyze_failure(
-    client: GeminiClient | FakeAIClient, prompt: BuiltPrompt, ctx: FailureContext
+    client: GeminiClient | FakeAIClient,
+    prompt: BuiltPrompt,
+    ctx: FailureContext,
+    *,
+    allow_correction: bool = True,
 ) -> AnalysisOutcome:
     current = prompt
     errors: list[str] = []
@@ -68,7 +72,7 @@ def analyze_failure(
         input_tokens = _add_tokens(input_tokens, usage.input_tokens)
         output_tokens = _add_tokens(output_tokens, usage.output_tokens)
         latency_ms += usage.latency_ms
-        if analysis is not None:
+        if analysis is not None or not allow_correction:
             break
         if attempt == 1:
             current = _corrected_prompt(prompt, errors[-1])

@@ -167,6 +167,7 @@ def block_real_gemini_requests() -> Iterator[None]:
         )
 
     with (
+        patch.object(get_settings(), "AI_ENABLED", False),
         patch.object(httpx2.HTTPTransport, "handle_request", refuse),
         patch.object(httpx2.AsyncHTTPTransport, "handle_async_request", refuse_async),
     ):
@@ -182,6 +183,8 @@ def shared_tls_context() -> Iterator[None]:
     context changes nothing they check. Clients with non-default TLS options still get
     their own context. This patches a private httpx module (pinned in requirements).
     """
+    from google.genai._api_client import BaseApiClient
+
     original = httpx_transport.create_ssl_context
     shared = original()
 
@@ -190,7 +193,19 @@ def shared_tls_context() -> Iterator[None]:
             return shared
         return original(verify=verify, cert=cert, trust_env=trust_env)
 
-    with patch.object(httpx_transport, "create_ssl_context", create_ssl_context):
+    # The SDK also loads a CA bundle for its unused WebSocket client on every
+    # construction. Supply the same verified context, leaving the HTTP SDK intact.
+    websocket_options = BaseApiClient._ensure_websocket_ssl_ctx
+
+    def websocket_context(options, vertexai=False):
+        if not vertexai and not options.async_client_args:
+            options = options.model_copy(update={"async_client_args": {"ssl": shared}})
+        return websocket_options(options, vertexai=vertexai)
+
+    with (
+        patch.object(httpx_transport, "create_ssl_context", create_ssl_context),
+        patch.object(BaseApiClient, "_ensure_websocket_ssl_ctx", staticmethod(websocket_context)),
+    ):
         yield
 
 
@@ -198,8 +213,10 @@ def shared_tls_context() -> Iterator[None]:
 def test_engine() -> Iterator[Engine]:
     # A throwaway database needs no crash durability. Without these settings a TRUNCATE
     # of the tables costs about 250 ms instead of about 30 ms, and every commit is slower.
-    container = PostgresContainer("postgres:16", driver="psycopg").with_command(
-        "postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off"
+    container = (
+        PostgresContainer("postgres:16", driver="psycopg")
+        .with_tmpfs_mount("/var/lib/postgresql/data")
+        .with_command("postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off")
     )
     with container as postgres:
         url = postgres.get_connection_url()
@@ -228,12 +245,22 @@ def fake_github() -> FakeGitHubClient:
     return FakeGitHubClient()
 
 
+@pytest.fixture(scope="session")
+def api_client() -> Iterator[TestClient]:
+    # The app has no per-test lifespan state. Start the AnyIO portal once.
+    with TestClient(app) as test_client:
+        yield test_client
+
+
 @pytest.fixture
-def client(clean_db: Engine, fake_github: FakeGitHubClient) -> Iterator[TestClient]:
+def client(
+    clean_db: Engine, fake_github: FakeGitHubClient, api_client: TestClient
+) -> Iterator[TestClient]:
     def override_db() -> Iterator[Session]:
         with Session(clean_db) as session:
             yield session
 
     overrides = {get_db: override_db, get_github_client: lambda: fake_github}
-    with patch.dict(app.dependency_overrides, overrides), TestClient(app) as test_client:
-        yield test_client
+    with patch.dict(app.dependency_overrides, overrides):
+        yield api_client
+    api_client.cookies.clear()

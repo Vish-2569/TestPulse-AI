@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from app.ai.client import AIConfigError, AIUnavailable
 from app.config import get_settings
 from app.db import SessionLocal
 from app.github_client import GitHubClient, RateLimitLow, get_github_client
@@ -19,6 +20,7 @@ from app.queue import (
     mark_failed,
     requeue_stale,
 )
+from app.services.ai_analysis import AIBudgetReached, AIClientFactory, analyze_group
 from app.services.backfill import backfill_repo
 from app.services.failure_grouping import process_run_failures
 from app.services.flaky import score_repository
@@ -186,10 +188,15 @@ HANDLERS = {
     "score_flaky": score_flaky,
     "group_failures": group_failures,
     "cluster_groups": cluster_groups,
+    "analyze_group": analyze_group,
 }
 
 
-def run_once(session_factory: Callable[[], Session], github_client_factory: ClientFactory) -> bool:
+def run_once(
+    session_factory: Callable[[], Session],
+    github_client_factory: ClientFactory,
+    ai_client_factory: AIClientFactory | None = None,
+) -> bool:
     with session_factory() as db:
         job = claim_next(db)
         if job is None:
@@ -198,20 +205,38 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
         started = time.monotonic()
         job_id, job_type, attempt = job.id, job.type, job.attempts
         handler = HANDLERS.get(job_type)
+        retry = handler is not None
         error = None
         rate_limit = None
         if handler is None:
             error = f"Unknown job type: {job_type}"
         else:
             try:
-                handler(db, job.payload, github_client_factory)
-            except RateLimitLow as exc:
+                factory = (
+                    ai_client_factory if job_type == "analyze_group" else github_client_factory
+                )
+                handler(db, job.payload, factory)
+            except (RateLimitLow, AIBudgetReached) as exc:
                 db.rollback()
                 rate_limit = exc
+            except (AIConfigError, AIUnavailable) as exc:
+                db.rollback()
+                retry = not isinstance(exc, AIConfigError)
+                error = (
+                    "AI service unavailable"
+                    if retry
+                    else "AI configuration invalid; check key and model"
+                )
+                logger.warning("Job %s (%s): %s", job_id, job_type, error)
             except Exception as exc:
                 db.rollback()
-                error = str(exc)
-                logger.exception("Job %s (%s) raised an exception", job_id, job_type)
+                if job_type == "analyze_group":
+                    # SDK exception messages and tracebacks can contain request data.
+                    error = f"AI analysis failed: {type(exc).__name__}"
+                    logger.error("Job %s: %s", job_id, error)
+                else:
+                    error = str(exc)
+                    logger.exception("Job %s (%s) raised an exception", job_id, job_type)
 
         # A stale claim may have been requeued and picked up by another worker.
         current = db.get(IngestJob, job_id, with_for_update=True, populate_existing=True)
@@ -230,7 +255,7 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
             mark_done(db, current)
             result = "done"
         else:
-            mark_failed(db, current, error, retry=handler is not None)
+            mark_failed(db, current, error, retry=retry)
             result = current.status
 
         logger.info(
@@ -246,7 +271,7 @@ def run_once(session_factory: Callable[[], Session], github_client_factory: Clie
 def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # httpx logs full request URLs at INFO, including signed artifact download tokens.
-    for name in ("httpx", "httpcore"):
+    for name in ("httpx", "httpcore", "httpx2", "httpcore2", "google.genai"):
         logging.getLogger(name).setLevel(logging.WARNING)
 
 

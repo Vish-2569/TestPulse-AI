@@ -240,6 +240,14 @@ def gemini_endpoint(monkeypatch):
     return endpoint
 
 
+def test_one_http_request_per_analyze_call(gemini_endpoint):
+    gemini = GeminiClient(API_KEY, MODEL)
+    gemini.analyze("first prompt")
+    assert len(gemini_endpoint.calls) == 1
+    gemini.analyze("second prompt")
+    assert len(gemini_endpoint.calls) == 2
+
+
 def test_sdk_request_is_well_formed(gemini_endpoint):
     gemini = GeminiClient(API_KEY, MODEL, temperature=0.2, timeout_seconds=12)
     result = gemini.analyze("PROMPT-MARKER")
