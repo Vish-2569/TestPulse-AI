@@ -203,6 +203,31 @@ def _refresh_group_stats(db: Session, group_ids: set[int]) -> None:
     )
 
 
+def _reopen_regressions(db: Session, group_ids: set[int], run_started_at) -> None:
+    """Reopen resolved groups that failed again in a run started after they were resolved.
+
+    Occurrences from runs that started before the fix was marked resolved are history,
+    not regressions, so they leave the group resolved.
+    """
+    reopened = db.scalars(
+        update(FailureGroup)
+        .where(
+            FailureGroup.id.in_(group_ids),
+            FailureGroup.status == "resolved",
+            FailureGroup.resolved_at < run_started_at,
+        )
+        .values(
+            status="open",
+            resolved_at=None,
+            reopened_count=FailureGroup.reopened_count + 1,
+        )
+        .returning(FailureGroup.id)
+        .execution_options(synchronize_session=False)
+    ).all()
+    for group_id in reopened:
+        logger.warning("group %s regressed", group_id)
+
+
 def process_run_failures(
     db: Session, gh: GitHubClient, repo: Repository, run: WorkflowRun
 ) -> dict[str, int]:
@@ -264,6 +289,8 @@ def process_run_failures(
 
         if group_ids:
             _refresh_group_stats(db, group_ids)
+        if updated:
+            _reopen_regressions(db, updated, run.started_at or run.created_at)
         summary["groups_created"] = len(created)
         summary["groups_updated"] = len(updated)
         run.failures_processed_at = func.now()

@@ -6,7 +6,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.db import get_db
 from app.models import TestCase, TestResult, WorkflowRun
-from app.schemas import RunDetailOut, RunOut, RunTestOut, RunTestsSummary
+from app.schemas import RunDetailOut, RunFailureOut, RunOut, RunTestOut, RunTestsSummary
+from app.services import failure_queries
 
 router = APIRouter(prefix="/api/runs", tags=["runs"])
 
@@ -53,3 +54,10 @@ def list_run_tests(run_id: int, db: Annotated[Session, Depends(get_db)], status:
     if status is not None:
         query = query.where(TestResult.status == status)
     return db.execute(query).mappings().all()
+
+
+@router.get("/{run_id}/failures", response_model=list[RunFailureOut])
+def list_run_failures(run_id: int, db: Annotated[Session, Depends(get_db)]):
+    if db.get(WorkflowRun, run_id) is None:
+        raise HTTPException(status_code=404, detail="Workflow run not found")
+    return failure_queries.run_failures(db, run_id)

@@ -200,3 +200,79 @@ class TestHistoryOut(BaseModel):
     duration_ms: int | None
     failure_type: str | None
     failure_message: str | None
+
+
+GroupStatus = Literal["open", "resolved"]
+
+
+class FailureGroupOut(BaseModel):
+    id: int
+    kind: Literal["test", "job"]
+    title: str
+    test_case_id: int | None
+    test_name: str | None
+    status: GroupStatus
+    occurrence_count: int
+    first_seen_at: datetime | None
+    last_seen_at: datetime | None
+    last_run_id: int | None
+    cluster_id: int | None
+    reopened_count: int
+    branches: list[str]
+    is_new: bool
+
+
+class FailureGroupSummaryOut(BaseModel):
+    open: int
+    resolved: int
+    new_last_24h: int
+    regressed: int
+    clusters: int
+
+
+class GroupFlakyOut(BaseModel):
+    state: FlakyState
+    score: float
+    reasons: list[str]
+
+
+class RelatedGroupOut(BaseModel):
+    id: int
+    title: str
+    test_name: str | None
+    occurrence_count: int
+
+
+class FailureGroupDetailOut(FailureGroupOut):
+    signature: str
+    latest_excerpt: str | None
+    flaky: GroupFlakyOut | None
+    related_groups: list[RelatedGroupOut]
+
+
+class FailureOccurrenceOut(BaseModel):
+    failure_id: int
+    run_id: int
+    github_run_id: int
+    head_branch: str | None
+    head_sha: str
+    run_created_at: datetime
+    variant: str | None
+    source: Literal["junit", "log"]
+    excerpt: str
+
+
+class FailureGroupStatusIn(BaseModel):
+    status: GroupStatus
+
+
+class RunFailureOut(BaseModel):
+    failure_id: int
+    group_id: int
+    title: str
+    test_name: str | None
+    variant: str | None
+    group_occurrence_count: int
+    group_first_seen_at: datetime | None
+    group_status: GroupStatus
+    is_first_occurrence: bool
