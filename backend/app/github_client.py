@@ -42,6 +42,14 @@ class ArtifactTooLarge(ValueError):
     """The artifact exceeds the configured download limit."""
 
 
+class LogExpired(Exception):
+    """GitHub no longer has the job log (HTTP 410)."""
+
+
+class LogTooLarge(ValueError):
+    """The job log exceeds the configured download limit."""
+
+
 class GitHubError(Exception):
     def __init__(self, status_code: int, message: str) -> None:
         self.status_code = status_code
@@ -188,6 +196,31 @@ class GitHubClient:
                 data.extend(chunk)
             logger.info("downloaded artifact %s (%s bytes)", artifact_id, len(data))
             return bytes(data)
+
+    def download_job_log(
+        self, owner: str, name: str, job_id: int, max_bytes: int = 5_000_000
+    ) -> str:
+        path = f"/repos/{owner}/{name}/actions/jobs/{job_id}/logs"
+        check_rate_limit(self)
+        self.request_count += 1
+        # httpx drops the Authorization header when a redirect leaves the API host.
+        with self._client.stream("GET", path, follow_redirects=True) as response:
+            self._record_limits(response.history[0] if response.history else response)
+            # Log the API path only: the redirect target carries a signed query string.
+            logger.info("GitHub GET %s -> %s", path, response.status_code)
+            if response.status_code == 410:
+                raise LogExpired(f"log for job {job_id} has expired")
+            if not response.is_success:
+                raise GitHubError(response.status_code, response.reason_phrase)
+            length = response.headers.get("content-length", "")
+            if length.isdecimal() and int(length) > max_bytes:
+                raise LogTooLarge(f"log exceeds {max_bytes} bytes")
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                if len(data) + len(chunk) > max_bytes:
+                    raise LogTooLarge(f"log exceeds {max_bytes} bytes")
+                data.extend(chunk)
+            return data.decode("utf-8", errors="replace")
 
     def close(self) -> None:
         self._client.close()

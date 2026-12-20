@@ -20,6 +20,7 @@ from app.queue import (
     requeue_stale,
 )
 from app.services.backfill import backfill_repo
+from app.services.failure_grouping import process_run_failures
 from app.services.flaky import score_repository
 from app.services.junit_ingest import ingest_run_tests
 
@@ -64,6 +65,20 @@ def sync_repo(db: Session, payload: dict, github_client_factory: ClientFactory) 
     )
     for run_id in db.scalars(unchecked):
         enqueue_unique(db, "ingest_tests", "run_id", run_id)
+    # Backfill grouping for failed runs whose tests were checked before grouping existed.
+    ungrouped = (
+        select(WorkflowRun.id)
+        .where(
+            WorkflowRun.repo_id == payload["repo_id"],
+            WorkflowRun.conclusion == "failure",
+            WorkflowRun.tests_checked_at.is_not(None),
+            WorkflowRun.failures_processed_at.is_(None),
+        )
+        .order_by(WorkflowRun.id)
+        .with_for_update()
+    )
+    for run_id in db.scalars(ungrouped):
+        enqueue_unique(db, "group_failures", "run_id", run_id)
     db.commit()
 
 
@@ -86,6 +101,13 @@ def ingest_tests(db: Session, payload: dict, github_client_factory: ClientFactor
         summary["artifacts_ingested"],
         summary["tests_ingested"],
     )
+
+    if run.conclusion == "failure":
+        # Lock the run so concurrent ingests queue at most one grouping job for it.
+        locked = db.scalar(select(WorkflowRun.id).where(WorkflowRun.id == run.id).with_for_update())
+        if locked is not None:
+            enqueue_unique(db, "group_failures", "run_id", run.id)
+        db.commit()
 
     if run.head_branch == repo.default_branch:
         # Lock the repository so concurrent ingests queue at most one scoring job.
@@ -112,7 +134,36 @@ def score_flaky(db: Session, payload: dict, github_client_factory: ClientFactory
     )
 
 
-HANDLERS = {"sync_repo": sync_repo, "ingest_tests": ingest_tests, "score_flaky": score_flaky}
+def group_failures(db: Session, payload: dict, github_client_factory: ClientFactory) -> None:
+    run_id = payload["run_id"]
+    run = db.get(WorkflowRun, run_id)
+    if run is None or run.failures_processed_at is not None:
+        logger.info("Run %s is missing or already grouped; skipping", run_id)
+        return
+    repo = db.get(Repository, run.repo_id)
+    if repo is None:
+        logger.info("Repository for run %s no longer exists; skipping grouping", run_id)
+        return
+    with closing(github_client_factory()) as github:
+        summary = process_run_failures(db, github, repo, run)
+    logger.info(
+        "run_id=%s test_failures=%s job_failures=%s groups_created=%s groups_updated=%s "
+        "logs_downloaded=%s",
+        run_id,
+        summary["test_failures"],
+        summary["job_failures"],
+        summary["groups_created"],
+        summary["groups_updated"],
+        summary["logs_downloaded"],
+    )
+
+
+HANDLERS = {
+    "sync_repo": sync_repo,
+    "ingest_tests": ingest_tests,
+    "score_flaky": score_flaky,
+    "group_failures": group_failures,
+}
 
 
 def run_once(session_factory: Callable[[], Session], github_client_factory: ClientFactory) -> bool:

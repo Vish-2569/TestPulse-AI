@@ -6,6 +6,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    String,
     Text,
     UniqueConstraint,
     func,
@@ -60,6 +61,7 @@ class WorkflowRun(Base):
     duration_s: Mapped[int | None]
     github_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tests_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failures_processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     jobs: Mapped[list["Job"]] = relationship(
         cascade="all, delete-orphan", passive_deletes=True, order_by="Job.id"
     )
@@ -204,3 +206,55 @@ class FlakyScore(Base):
     computed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class FailureGroup(Base):
+    """Failures that share a fingerprint: the same kind, identity and normalised signature."""
+
+    __tablename__ = "failure_groups"
+    __table_args__ = (
+        UniqueConstraint("repo_id", "fingerprint", name="uq_failure_groups_repo_fingerprint"),
+        CheckConstraint("kind IN ('test', 'job')", name="ck_failure_groups_kind"),
+        CheckConstraint("status IN ('open', 'resolved')", name="ck_failure_groups_status"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    repo_id: Mapped[int] = mapped_column(ForeignKey("repositories.id", ondelete="CASCADE"))
+    fingerprint: Mapped[str] = mapped_column(String(16))
+    kind: Mapped[str]
+    test_case_id: Mapped[int | None] = mapped_column(
+        ForeignKey("test_cases.id", ondelete="SET NULL")
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    signature: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(default="open", server_default="open")
+    occurrence_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    first_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("workflow_runs.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Failure(Base):
+    """One occurrence of a failure group. The excerpt is always redacted."""
+
+    __tablename__ = "failures"
+    __table_args__ = (
+        UniqueConstraint("run_id", "source_key", name="uq_failures_run_source_key"),
+        CheckConstraint("source IN ('junit', 'log')", name="ck_failures_source"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    group_id: Mapped[int] = mapped_column(ForeignKey("failure_groups.id", ondelete="CASCADE"))
+    run_id: Mapped[int] = mapped_column(ForeignKey("workflow_runs.id", ondelete="CASCADE"))
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    test_result_id: Mapped[int | None] = mapped_column(
+        ForeignKey("test_results.id", ondelete="CASCADE")
+    )
+    source: Mapped[str]
+    source_key: Mapped[str]
+    variant: Mapped[str | None]
+    excerpt: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

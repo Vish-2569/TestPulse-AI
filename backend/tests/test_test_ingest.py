@@ -201,6 +201,8 @@ def test_worker_schedules_only_completed_unchecked_runs(db, clean_db, repo, vari
     assert count(db, models.TestResult) == 18
     # Process the flaky-scoring job queued after the main-branch run was ingested.
     assert run_once(factory, lambda: variants)
+    # Process the grouping job queued after the failed run was ingested.
+    assert run_once(factory, lambda: variants)
     enqueue(db, "sync_repo", {"repo_id": repo.id})
     assert run_once(factory, lambda: variants)
     assert not run_once(factory, lambda: variants)

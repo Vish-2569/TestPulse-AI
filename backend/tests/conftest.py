@@ -15,6 +15,8 @@ from app.db import get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
 from app.models import (
+    Failure,
+    FailureGroup,
     FlakyScore,
     IngestJob,
     Job,
@@ -57,6 +59,9 @@ class FakeGitHubClient:
         self.archives: dict[int, bytes] = {}
         self.artifact_calls: list[int] = []
         self.downloads: list[int] = []
+        # Job logs keyed by GitHub job id; a value may be an exception to raise.
+        self.logs: dict[int, str | Exception] = {}
+        self.log_downloads: list[int] = []
         self.runs = [
             _fake_run(3, "main", None),
             _fake_run(2, "scenario/timeout", "failure"),
@@ -135,6 +140,16 @@ class FakeGitHubClient:
     def close(self) -> None:
         pass
 
+    def download_job_log(
+        self, owner: str, name: str, job_id: int, max_bytes: int = 5_000_000
+    ) -> str:
+        self.request_count += 1
+        self.log_downloads.append(job_id)
+        log = self.logs.get(job_id, "")
+        if isinstance(log, Exception):
+            raise log
+        return log
+
 
 @pytest.fixture(scope="session")
 def test_engine() -> Iterator[Engine]:
@@ -155,6 +170,8 @@ def test_engine() -> Iterator[Engine]:
 @pytest.fixture
 def clean_db(test_engine: Engine) -> Engine:
     with test_engine.begin() as connection:
+        connection.execute(delete(Failure))
+        connection.execute(delete(FailureGroup))
         connection.execute(delete(WebhookDelivery))
         connection.execute(delete(IngestJob))
         connection.execute(delete(RunArtifact))

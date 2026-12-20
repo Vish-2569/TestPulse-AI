@@ -4,7 +4,13 @@ import httpx
 import pytest
 import respx
 
-from app.github_client import ArtifactTooLarge, GitHubClient, GitHubError
+from app.github_client import (
+    ArtifactTooLarge,
+    GitHubClient,
+    GitHubError,
+    LogExpired,
+    LogTooLarge,
+)
 from app.worker import configure_logging
 
 BASE_URL = "https://api.github.test"
@@ -217,3 +223,47 @@ def test_logs_never_include_signed_download_url(worker_logging, caplog):
         assert "secret123" not in text
         assert "per_page" not in text
         assert "test-token" not in text
+
+
+JOB_LOG_URL = f"{REPO_URL}/actions/jobs/55/logs"
+SIGNED_LOG_URL = "https://logs.example.test/job.txt?sig=secret456"
+
+
+def test_download_job_log_redirect(worker_logging, caplog):
+    caplog.set_level(logging.DEBUG)
+    with respx.mock:
+        respx.get(JOB_LOG_URL).respond(302, headers={"Location": SIGNED_LOG_URL})
+        storage = respx.get(SIGNED_LOG_URL).respond(200, content="line one\nlíne two\n".encode())
+        with GitHubClient("test-token", BASE_URL) as gh:
+            assert gh.download_job_log("example", "project", 55) == "line one\nlíne two\n"
+            assert gh.request_count == 1
+
+    assert "Authorization" not in storage.calls.last.request.headers
+    messages = [record.getMessage() for record in caplog.records]
+    assert "GitHub GET /repos/example/project/actions/jobs/55/logs -> 200" in messages
+    for text in [*messages, caplog.text]:
+        assert "sig=" not in text
+        assert "secret456" not in text
+
+
+@respx.mock
+def test_download_job_log_expired():
+    respx.get(JOB_LOG_URL).respond(410, json={"message": "Gone"})
+    with GitHubClient(None, BASE_URL) as gh, pytest.raises(LogExpired):
+        gh.download_job_log("example", "project", 55)
+
+
+@respx.mock
+def test_download_job_log_size_limit():
+    respx.get(JOB_LOG_URL).respond(302, headers={"Location": SIGNED_LOG_URL})
+    respx.get(SIGNED_LOG_URL).respond(200, content=b"x" * 11)
+    with GitHubClient(None, BASE_URL) as gh, pytest.raises(LogTooLarge):
+        gh.download_job_log("example", "project", 55, max_bytes=10)
+
+
+@respx.mock
+def test_download_job_log_other_errors():
+    respx.get(JOB_LOG_URL).respond(404, json={"message": "Not Found"})
+    with GitHubClient(None, BASE_URL) as gh, pytest.raises(GitHubError) as error:
+        gh.download_job_log("example", "project", 55)
+    assert error.value.status_code == 404
