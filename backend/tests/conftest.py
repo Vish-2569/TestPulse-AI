@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import httpx._transports.default as httpx_transport
+import httpx2
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
@@ -145,6 +146,31 @@ class FakeGitHubClient:
         if isinstance(log, Exception):
             raise log
         return log
+
+
+@pytest.fixture(scope="session", autouse=True)
+def block_real_gemini_requests() -> Iterator[None]:
+    """Refuse every real request made through httpx2, the HTTP library google-genai uses.
+
+    respx only intercepts httpx, so without this guard an SDK call would reach Google.
+    Tests that exercise the SDK replace HTTPTransport.handle_request with a local handler.
+    """
+
+    def refuse(self, request):
+        raise RuntimeError(
+            f"Real network call blocked in tests: {request.method} {request.url.host}"
+        )
+
+    async def refuse_async(self, request):
+        raise RuntimeError(
+            f"Real network call blocked in tests: {request.method} {request.url.host}"
+        )
+
+    with (
+        patch.object(httpx2.HTTPTransport, "handle_request", refuse),
+        patch.object(httpx2.AsyncHTTPTransport, "handle_async_request", refuse_async),
+    ):
+        yield
 
 
 @pytest.fixture(scope="session", autouse=True)

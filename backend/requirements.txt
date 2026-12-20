@@ -7,3 +7,4 @@ pydantic-settings==2.16.4
 httpx==0.29.0
 defusedxml==0.7.1
 scikit-learn==1.10.0
+google-genai==3.12.0

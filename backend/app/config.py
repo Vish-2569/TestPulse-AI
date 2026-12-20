@@ -28,6 +28,12 @@ class Settings(BaseSettings):
     # Best pairwise F1 on the labelled set (python -m scripts.evaluate_clustering).
     CLUSTER_EPS: float = 0.3
     CLUSTER_MIN_SAMPLES: int = 2
+    # AI analysis is off unless explicitly enabled; GEMINI_MODEL has no built-in default.
+    AI_ENABLED: bool = False
+    GEMINI_API_KEY: str | None = None
+    GEMINI_MODEL: str | None = None
+    AI_TIMEOUT_SECONDS: float = 30.0
+    AI_TEMPERATURE: float = 0.2
 
 
 @lru_cache
