@@ -52,6 +52,8 @@ jobs:
         run: alembic upgrade head
       - name: Run backend tests
         run: pytest -v --junitxml=test-results/junit.xml
+      - name: Run backend performance tests
+        run: pytest -m perf -v --junitxml=test-results/junit-perf.xml
       - name: Upload backend test results
         if: always()
         uses: actions/upload-artifact@v7

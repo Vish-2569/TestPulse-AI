@@ -1,5 +1,4 @@
 import hashlib
-import time
 import uuid
 from pathlib import Path
 
@@ -7,6 +6,7 @@ import pytest
 
 from app.log_excerpt import Excerpt, clean_log
 from app.redaction import redact, redact_excerpt, redact_lines
+from tests.perf import best_of
 
 LOGS = Path(__file__).parent / "fixtures" / "logs"
 
@@ -190,6 +190,7 @@ def test_redact_excerpt_keeps_line_numbers():
     assert excerpt.lines[0] == (10, "password=" + "hunter2")
 
 
+@pytest.mark.perf
 def test_large_log_is_fast():
     lines = []
     for index in range(200_000):
@@ -202,10 +203,11 @@ def test_large_log_is_fast():
         else:
             lines.append(f"Fetching github.com/example/repo@{index:040x} key={index}")
 
-    started = time.perf_counter()
-    redacted, counts = redact_lines(lines)
-    elapsed = time.perf_counter() - started
-
-    assert elapsed < 2.0
+    runs = []
+    elapsed = best_of(lambda: runs.append(redact_lines(lines)))
+    # Best of 3 is typically 0.55-1.0 s for 200,000 lines (idle vs busy laptop); 4 s is
+    # about 4x the busy time, while a regex that runs on every line takes over 10 s.
+    assert elapsed < 4.0
+    redacted, counts = runs[-1]
     assert len(redacted) == len(lines)
     assert counts == {"secret": 200}

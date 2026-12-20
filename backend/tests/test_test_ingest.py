@@ -203,6 +203,8 @@ def test_worker_schedules_only_completed_unchecked_runs(db, clean_db, repo, vari
     assert run_once(factory, lambda: variants)
     # Process the grouping job queued after the failed run was ingested.
     assert run_once(factory, lambda: variants)
+    # Process the clustering job queued because that grouping created a new group.
+    assert run_once(factory, lambda: variants)
     enqueue(db, "sync_repo", {"repo_id": repo.id})
     assert run_once(factory, lambda: variants)
     assert not run_once(factory, lambda: variants)

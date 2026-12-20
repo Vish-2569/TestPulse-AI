@@ -2,30 +2,26 @@ from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx._transports.default as httpx_transport
 import pytest
 from alembic.config import Config
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, create_engine, delete
+from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session
 from testcontainers.community.postgres import PostgresContainer
 
 from alembic import command
+from app import models  # noqa: F401 - registers every table on Base.metadata
 from app.config import get_settings
-from app.db import get_db
+from app.db import Base, get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
-from app.models import (
-    Failure,
-    FailureGroup,
-    FlakyScore,
-    IngestJob,
-    Job,
-    Repository,
-    RunArtifact,
-    TestCase,
-    TestResult,
-    WebhookDelivery,
-    WorkflowRun,
+
+# Every application table; alembic_version is not part of the models' metadata.
+_TRUNCATE_ALL = text(
+    "TRUNCATE "
+    + ", ".join(f'"{table.name}"' for table in Base.metadata.sorted_tables)
+    + " RESTART IDENTITY CASCADE"
 )
 
 
@@ -151,9 +147,35 @@ class FakeGitHubClient:
         return log
 
 
+@pytest.fixture(scope="session", autouse=True)
+def shared_tls_context() -> Iterator[None]:
+    """Reuse one TLS context for every httpx client in the test session.
+
+    httpx reloads the CA bundle for each new client, which costs about 1 s on this
+    Windows machine. The tests mock all HTTP traffic with respx, so a shared default
+    context changes nothing they check. Clients with non-default TLS options still get
+    their own context. This patches a private httpx module (pinned in requirements).
+    """
+    original = httpx_transport.create_ssl_context
+    shared = original()
+
+    def create_ssl_context(verify=True, cert=None, trust_env=True):
+        if verify is True and cert is None and trust_env is True:
+            return shared
+        return original(verify=verify, cert=cert, trust_env=trust_env)
+
+    with patch.object(httpx_transport, "create_ssl_context", create_ssl_context):
+        yield
+
+
 @pytest.fixture(scope="session")
 def test_engine() -> Iterator[Engine]:
-    with PostgresContainer("postgres:16", driver="psycopg") as postgres:
+    # A throwaway database needs no crash durability. Without these settings a TRUNCATE
+    # of the tables costs about 250 ms instead of about 30 ms, and every commit is slower.
+    container = PostgresContainer("postgres:16", driver="psycopg").with_command(
+        "postgres -c fsync=off -c synchronous_commit=off -c full_page_writes=off"
+    )
+    with container as postgres:
         url = postgres.get_connection_url()
         config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
         # Alembic reads the cached application settings rather than sqlalchemy.url.
@@ -169,18 +191,9 @@ def test_engine() -> Iterator[Engine]:
 
 @pytest.fixture
 def clean_db(test_engine: Engine) -> Engine:
+    # One statement instead of one DELETE per table.
     with test_engine.begin() as connection:
-        connection.execute(delete(Failure))
-        connection.execute(delete(FailureGroup))
-        connection.execute(delete(WebhookDelivery))
-        connection.execute(delete(IngestJob))
-        connection.execute(delete(RunArtifact))
-        connection.execute(delete(TestResult))
-        connection.execute(delete(FlakyScore))
-        connection.execute(delete(TestCase))
-        connection.execute(delete(Job))
-        connection.execute(delete(WorkflowRun))
-        connection.execute(delete(Repository))
+        connection.execute(_TRUNCATE_ALL)
     return test_engine
 
 

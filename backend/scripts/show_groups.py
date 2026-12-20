@@ -40,9 +40,10 @@ def main() -> None:
                 subject = job_names.get(group.id) or "(unknown job)"
             first = group.first_seen_at.date() if group.first_seen_at else "-"
             last = group.last_seen_at.date() if group.last_seen_at else "-"
+            cluster = group.cluster_id if group.cluster_id is not None else "-"
             print(
                 f"{group.id:>5}  {group.kind:<4}  {group.occurrence_count:>4}  {first}  {last}  "
-                f"{subject}  {group.title}"
+                f"cluster={cluster}  {subject}  {group.title}"
             )
 
 

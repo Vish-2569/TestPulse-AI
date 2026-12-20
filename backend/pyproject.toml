@@ -1,5 +1,10 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Timing tests run in their own CI step: python -m pytest -m perf
+addopts = "-m 'not perf'"
+markers = [
+    "perf: timing tests that assert on elapsed time (run alone with: python -m pytest -m perf)",
+]
 
 [tool.ruff]
 line-length = 100

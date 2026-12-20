@@ -38,6 +38,13 @@ _FRAMEWORK_MARKERS = (
 _PROGRESS = re.compile(r"\b(?:PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS)\s*\[\s*\d+%\]")
 _NOISE = ("Process completed with exit code", "short test summary info", "generated xml file")
 _FALLBACK_LINES = 20
+# Location and frame lines, e.g. "tests/x.py:<N>: Failed" or 'File "x.py", line <N>, in f'.
+_LOCATION_LINE = re.compile(r'^(?:\S+\.py:(?:\d+|<N>):|File "[^"]+", line )')
+
+
+def is_location_line(line: str) -> bool:
+    """True for a pytest location line or a Python traceback frame line."""
+    return _LOCATION_LINE.match(line) is not None
 
 
 def _forward_slashes(match: re.Match[str]) -> str:

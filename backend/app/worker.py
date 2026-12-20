@@ -22,6 +22,7 @@ from app.queue import (
 from app.services.backfill import backfill_repo
 from app.services.failure_grouping import process_run_failures
 from app.services.flaky import score_repository
+from app.services.group_clusters import recluster_repository
 from app.services.junit_ingest import ingest_run_tests
 
 logger = logging.getLogger(__name__)
@@ -156,6 +157,27 @@ def group_failures(db: Session, payload: dict, github_client_factory: ClientFact
         summary["groups_updated"],
         summary["logs_downloaded"],
     )
+    if summary["groups_created"]:
+        # Lock the repository so concurrent grouping jobs queue at most one clustering job.
+        locked = db.scalar(select(Repository.id).where(Repository.id == repo.id).with_for_update())
+        if locked is not None:
+            enqueue_unique(db, "cluster_groups", "repo_id", repo.id)
+        db.commit()
+
+
+def cluster_groups(db: Session, payload: dict, github_client_factory: ClientFactory) -> None:
+    repo = db.get(Repository, payload["repo_id"])
+    if repo is None:
+        logger.info("Repository %s no longer exists; skipping clustering", payload["repo_id"])
+        return
+    summary = recluster_repository(db, repo)
+    logger.info(
+        "repo_id=%s groups=%s clusters=%s clustered_groups=%s",
+        payload["repo_id"],
+        summary["groups"],
+        summary["clusters"],
+        summary["clustered_groups"],
+    )
 
 
 HANDLERS = {
@@ -163,6 +185,7 @@ HANDLERS = {
     "ingest_tests": ingest_tests,
     "score_flaky": score_flaky,
     "group_failures": group_failures,
+    "cluster_groups": cluster_groups,
 }
 
 

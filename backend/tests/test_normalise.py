@@ -1,7 +1,6 @@
 import hashlib
 import json
 import re
-import time
 import uuid
 from pathlib import Path
 
@@ -10,6 +9,7 @@ import pytest
 from app.junit_parser import parse_junit
 from app.log_excerpt import extract_failure_excerpt
 from app.normalise import build_signature, normalise_line
+from tests.perf import best_of
 
 FIXTURES = Path(__file__).parent / "fixtures"
 LOG_INDEX = json.loads((FIXTURES / "logs" / "index.json").read_text(encoding="utf-8"))
@@ -191,13 +191,16 @@ def test_empty_input(text):
     assert build_signature(text) == ""
 
 
+@pytest.mark.perf
 def test_normalising_many_lines_is_fast():
     lines = [
         f"2026-12-18T12:25:44.1234567Z tests/test_cart.py:{index}: AssertionError at "
         f"0x7e5a36d1ac90 {COMMIT} value {index}.5"
         for index in range(10_000)
     ]
-    started = time.perf_counter()
-    results = [normalise_line(line) for line in lines]
-    assert time.perf_counter() - started < 0.5
-    assert len(set(results)) == 1
+    runs = []
+    elapsed = best_of(lambda: runs.append([normalise_line(line) for line in lines]))
+    # Best of 3 is typically 0.08-0.34 s (idle vs busy laptop); 1.5 s is about 4x the busy
+    # time, while catastrophic regex backtracking would take many seconds.
+    assert elapsed < 1.5
+    assert len(set(runs[-1])) == 1

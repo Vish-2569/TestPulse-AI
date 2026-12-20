@@ -1,0 +1,210 @@
+{
+  "description": "Hand-labelled, already-normalised failure signatures for evaluating clustering. Items with the same label share one root cause even when different tests fail.",
+  "failures": [
+    {
+      "label": "postgres-connection-refused",
+      "why": "Orders test cannot reach the Postgres service container.",
+      "signature": "sqlalchemy.exc.OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port <N> failed: Connection refused\nIs the server running on that host and accepting TCP/IP connections?\ntests/test_orders.py:<N>: OperationalError"
+    },
+    {
+      "label": "postgres-connection-refused",
+      "why": "Invoice test fails on the same refused Postgres connection, via SQLAlchemy.",
+      "signature": "sqlalchemy.exc.OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port <N> failed: Connection refused\nIs the server running on that host and accepting TCP/IP connections?\n(Background on this error at: https://sqlalche.me/e/<N>/e3q8)\ntests/test_invoices.py:<N>: OperationalError"
+    },
+    {
+      "label": "postgres-connection-refused",
+      "why": "Session fixture opens a raw psycopg connection and is refused.",
+      "signature": "psycopg.OperationalError: connection failed: connection to server at \"127.0.0.1\", port <N> failed: Connection refused\nIs the server running on that host and accepting TCP/IP connections?\ntests/conftest.py:<N>: in db_session\ntests/test_customers.py:<N>: OperationalError"
+    },
+    {
+      "label": "postgres-connection-refused",
+      "why": "Migration fixture cannot connect before any test runs.",
+      "signature": "sqlalchemy.exc.OperationalError: (psycopg.OperationalError) connection failed: connection to server at \"127.0.0.1\", port <N> failed: Connection refused\nIs the server running on that host and accepting TCP/IP connections?\n(Background on this error at: https://sqlalche.me/e/<N>/e3q8)\nFile \"tests/conftest.py\", line <N>, in migrated_database\nFile \"alembic/env.py\", line <N>, in run_migrations_online"
+    },
+    {
+      "label": "postgres-connection-refused",
+      "why": "Report query fails inside the app session factory for the same reason.",
+      "signature": "psycopg.OperationalError: connection failed: connection to server at \"127.0.0.1\", port <N> failed: Connection refused\napp/db.py:<N>: in get_session\ntests/test_reports.py:<N>: OperationalError"
+    },
+    {
+      "label": "payments-api-503",
+      "why": "Checkout charge call hits the payments outage.",
+      "signature": "requests.exceptions.HTTPError: <N> Server Error: Service Unavailable for url: https://payments.example.com/v1/charges\napp/payments.py:<N>: in create_charge\ntests/test_checkout.py:<N>: HTTPError"
+    },
+    {
+      "label": "payments-api-503",
+      "why": "Refund endpoint of the same payments API is unavailable.",
+      "signature": "requests.exceptions.HTTPError: <N> Server Error: Service Unavailable for url: https://payments.example.com/v1/refunds/<N>\napp/payments.py:<N>: in refund_charge\ntests/test_refunds.py:<N>: HTTPError"
+    },
+    {
+      "label": "payments-api-503",
+      "why": "Billing profile lookup fails on the same 503.",
+      "signature": "requests.exceptions.HTTPError: <N> Server Error: Service Unavailable for url: https://payments.example.com/v1/customers/cus_test\ntests/test_billing_profile.py:<N>: HTTPError"
+    },
+    {
+      "label": "payments-api-503",
+      "why": "Retry wrapper gives up after the payments API keeps returning 503.",
+      "signature": "app.payments.PaymentsUnavailable: payments API returned <N> after <N> retries\nrequests.exceptions.HTTPError: <N> Server Error: Service Unavailable for url: https://payments.example.com/v1/charges\ntests/test_subscriptions.py:<N>: PaymentsUnavailable"
+    },
+    {
+      "label": "payments-api-503",
+      "why": "Payment intent confirmation hits the same outage.",
+      "signature": "requests.exceptions.HTTPError: <N> Server Error: Service Unavailable for url: https://payments.example.com/v1/payment_intents\napp/payments.py:<N>: in confirm_intent\ntests/test_payment_intents.py:<N>: HTTPError"
+    },
+    {
+      "label": "inventory-read-timeout",
+      "why": "Stock level test times out waiting for the inventory service.",
+      "signature": "requests.exceptions.ReadTimeout: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\ntests/test_stock_levels.py:<N>: ReadTimeout"
+    },
+    {
+      "label": "inventory-read-timeout",
+      "why": "Reservation call times out on the same host; urllib3 cause is chained.",
+      "signature": "urllib3.exceptions.ReadTimeoutError: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\nrequests.exceptions.ReadTimeout: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\napp/inventory.py:<N>: in reserve_items\ntests/test_reservations.py:<N>: ReadTimeout"
+    },
+    {
+      "label": "inventory-read-timeout",
+      "why": "Restock check times out against the same inventory host.",
+      "signature": "requests.exceptions.ReadTimeout: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\napp/inventory.py:<N>: in get_stock\ntests/test_restock.py:<N>: ReadTimeout"
+    },
+    {
+      "label": "inventory-read-timeout",
+      "why": "Catalogue sync times out on the same inventory service.",
+      "signature": "requests.exceptions.ReadTimeout: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\napp/inventory.py:<N>: in sync_catalogue\ntests/test_catalogue_sync.py:<N>: ReadTimeout"
+    },
+    {
+      "label": "inventory-read-timeout",
+      "why": "App wraps the same read timeout in its own exception.",
+      "signature": "app.inventory.InventoryUnavailable: inventory service did not respond in time\nrequests.exceptions.ReadTimeout: HTTPConnectionPool(host='inventory.internal', port=<N>): Read timed out. (read timeout=<N>)\ntests/test_order_fulfilment.py:<N>: InventoryUnavailable"
+    },
+    {
+      "label": "missing-payments-api-key",
+      "why": "Checkout flow loads settings without PAYMENTS_API_KEY.",
+      "signature": "pydantic_core._pydantic_core.ValidationError: <N> validation error for Settings\nPAYMENTS_API_KEY\nField required [type=missing, input_value={'DATABASE_URL': '[REDACTED:url_credentials]'}, input_type=dict]\nFor further information visit https://errors.pydantic.dev/<N>/v/missing\napp/config.py:<N>: in get_settings\ntests/test_checkout_flow.py:<N>: ValidationError"
+    },
+    {
+      "label": "missing-payments-api-key",
+      "why": "Webhook test hits the same missing variable; no help link printed.",
+      "signature": "pydantic_core._pydantic_core.ValidationError: <N> validation error for Settings\nPAYMENTS_API_KEY\nField required [type=missing, input_value={'DATABASE_URL': '[REDACTED:url_credentials]'}, input_type=dict]\napp/config.py:<N>: in get_settings\ntests/test_webhooks.py:<N>: ValidationError"
+    },
+    {
+      "label": "missing-payments-api-key",
+      "why": "Same missing variable; this job also sets REDIS_URL so the input differs.",
+      "signature": "pydantic_core._pydantic_core.ValidationError: <N> validation error for Settings\nPAYMENTS_API_KEY\nField required [type=missing, input_value={'DATABASE_URL': '[REDACTED:url_credentials]', 'REDIS_URL': 'redis://localhost:<N>/<N>'}, input_type=dict]\nFor further information visit https://errors.pydantic.dev/<N>/v/missing\ntests/test_notifications.py:<N>: ValidationError"
+    },
+    {
+      "label": "missing-payments-api-key",
+      "why": "Settings fixture fails for every test that uses it.",
+      "signature": "pydantic_core._pydantic_core.ValidationError: <N> validation error for Settings\nPAYMENTS_API_KEY\nField required [type=missing, input_value={'DATABASE_URL': '[REDACTED:url_credentials]'}, input_type=dict]\nFor further information visit https://errors.pydantic.dev/<N>/v/missing\nFile \"tests/conftest.py\", line <N>, in app_settings\nFile \"app/config.py\", line <N>, in get_settings"
+    },
+    {
+      "label": "reports-dir-permission-denied",
+      "why": "Summary export cannot write into the shared reports directory.",
+      "signature": "PermissionError: [Errno <N>] Permission denied: '/tmp/testpulse/reports/summary.csv'\napp/reports.py:<N>: in write_summary\ntests/test_reports_export.py:<N>: PermissionError"
+    },
+    {
+      "label": "reports-dir-permission-denied",
+      "why": "Daily digest writes a different file into the same directory.",
+      "signature": "PermissionError: [Errno <N>] Permission denied: '/tmp/testpulse/reports/daily.json'\napp/reports.py:<N>: in write_digest\ntests/test_daily_digest.py:<N>: PermissionError"
+    },
+    {
+      "label": "reports-dir-permission-denied",
+      "why": "Directory creation itself is refused.",
+      "signature": "PermissionError: [Errno <N>] Permission denied: '/tmp/testpulse/reports'\napp/storage.py:<N>: in ensure_dir\ntests/test_storage.py:<N>: PermissionError"
+    },
+    {
+      "label": "reports-dir-permission-denied",
+      "why": "Archive job cannot write its zip into the same directory.",
+      "signature": "PermissionError: [Errno <N>] Permission denied: '/tmp/testpulse/reports/archive-<N>.zip'\ntests/test_archive.py:<N>: PermissionError"
+    },
+    {
+      "label": "redis-connection-refused",
+      "why": "Cache lookup cannot reach the Redis service container.",
+      "signature": "redis.exceptions.ConnectionError: Error <N> connecting to localhost:<N>. Connection refused.\napp/cache.py:<N>: in get_cached\ntests/test_cache.py:<N>: ConnectionError"
+    },
+    {
+      "label": "redis-connection-refused",
+      "why": "Rate limiter is refused by the same Redis instance.",
+      "signature": "redis.exceptions.ConnectionError: Error <N> connecting to localhost:<N>. Connection refused.\napp/rate_limit.py:<N>: in hit\ntests/test_rate_limit.py:<N>: ConnectionError"
+    },
+    {
+      "label": "redis-connection-refused",
+      "why": "Session store shows the chained socket error for the same Redis outage.",
+      "signature": "ConnectionRefusedError: [Errno <N>] Connection refused\nredis.exceptions.ConnectionError: Error <N> connecting to localhost:<N>. Connection refused.\ntests/test_sessions.py:<N>: ConnectionError"
+    },
+    {
+      "label": "missing-key-user-id",
+      "why": "Profile serializer reads a field the users API stopped sending.",
+      "signature": "KeyError: 'user_id'\napp/profile.py:<N>: KeyError"
+    },
+    {
+      "label": "missing-key-order-id",
+      "why": "Webhook payload lacks order_id; unrelated to the user_id change.",
+      "signature": "KeyError: 'order_id'\napp/webhooks.py:<N>: KeyError"
+    },
+    {
+      "label": "missing-module-babel",
+      "why": "Money formatting needs babel, which is missing from requirements.",
+      "signature": "tests/test_money.py:<N>: in <module>\nshop/money.py:<N>: in <module>\nModuleNotFoundError: No module named 'babel'"
+    },
+    {
+      "label": "missing-module-yaml",
+      "why": "Config loader needs PyYAML; a different missing dependency.",
+      "signature": "app/config_loader.py:<N>: in <module>\nModuleNotFoundError: No module named 'yaml'"
+    },
+    {
+      "label": "assert-order-total",
+      "why": "Order total is wrong after a discount change.",
+      "signature": "assert <N> == <N>\n+ where <N> = <shop.orders.Order object at <ADDR>>.total\ntests/test_orders.py:<N>: AssertionError"
+    },
+    {
+      "label": "assert-order-tax",
+      "why": "Tax rounding is wrong; a separate bug from the order total.",
+      "signature": "assert <N> == <N>\n+ where <N> = <shop.orders.Order object at <ADDR>>.tax\ntests/test_tax.py:<N>: AssertionError"
+    },
+    {
+      "label": "zero-division",
+      "why": "Average basket size divides by zero for an empty day.",
+      "signature": "ZeroDivisionError: division by zero\napp/stats.py:<N>: in average_basket\ntests/test_stats.py:<N>: ZeroDivisionError"
+    },
+    {
+      "label": "json-decode",
+      "why": "Import test receives an empty response body.",
+      "signature": "json.decoder.JSONDecodeError: Expecting value: line <N> column <N> (char <N>)\ntests/test_import.py:<N>: JSONDecodeError"
+    },
+    {
+      "label": "none-attribute",
+      "why": "Receipt sender gets a customer without an email record.",
+      "signature": "AttributeError: 'NoneType' object has no attribute 'email'\napp/notifications.py:<N>: in send_receipt\ntests/test_receipts.py:<N>: AttributeError"
+    },
+    {
+      "label": "int-parse",
+      "why": "Quantity parser receives a non-numeric string.",
+      "signature": "ValueError: invalid literal for int() with base <N>: 'abc'\napp/parsers.py:<N>: in parse_quantity\ntests/test_parsers.py:<N>: ValueError"
+    },
+    {
+      "label": "fixture-file-missing",
+      "why": "A CSV fixture was deleted from the repository.",
+      "signature": "FileNotFoundError: [Errno <N>] No such file or directory: 'tests/fixtures/orders.csv'\ntests/test_csv_import.py:<N>: FileNotFoundError"
+    },
+    {
+      "label": "duplicate-email",
+      "why": "Signup test reuses an email; Postgres is reachable, unlike the refused cluster.",
+      "signature": "sqlalchemy.exc.IntegrityError: (psycopg.errors.UniqueViolation) duplicate key value violates unique constraint \"uq_customers_email\"\nDETAIL: Key (email)=([REDACTED:email]) already exists.\ntests/test_signup.py:<N>: IntegrityError"
+    },
+    {
+      "label": "index-error",
+      "why": "Pagination asks for the last page of an empty list.",
+      "signature": "IndexError: list index out of range\napp/pagination.py:<N>: in last_page\ntests/test_pagination.py:<N>: IndexError"
+    },
+    {
+      "label": "decimal-float",
+      "why": "Fee calculation mixes Decimal and float.",
+      "signature": "TypeError: unsupported operand type(s) for +: 'decimal.Decimal' and 'float'\napp/pricing.py:<N>: in apply_fee\ntests/test_pricing.py:<N>: TypeError"
+    },
+    {
+      "label": "simulated-sync-timeout",
+      "why": "Deliberately flaky test; mentions inventory and timeout but is not the service timeout.",
+      "signature": "Failed: Simulated inventory sync timeout\ntests/test_flaky.py:<N>: Failed"
+    }
+  ]
+}

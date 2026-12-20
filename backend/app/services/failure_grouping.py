@@ -2,7 +2,6 @@
 
 import hashlib
 import logging
-import re
 from dataclasses import dataclass
 from functools import cached_property
 
@@ -20,15 +19,13 @@ from app.github_client import (
 )
 from app.log_excerpt import extract_failure_excerpt, render
 from app.models import Failure, FailureGroup, Job, Repository, TestCase, TestResult, WorkflowRun
-from app.normalise import build_signature, normalise_line
+from app.normalise import build_signature, is_location_line, normalise_line
 from app.redaction import redact, redact_excerpt
 
 logger = logging.getLogger(__name__)
 FAILING_STATUSES = ("failed", "error")
 NO_DETAILS = "(no failure details)"
 TITLE_LENGTH = 200
-# Location and frame lines, e.g. "tests/x.py:<N>: Failed" or 'File "x.py", line <N>, in f'.
-_LOCATION_LINE = re.compile(r'^(?:\S+\.py:(?:\d+|<N>):|File "[^"]+", line )')
 
 
 def choose_title(signature: str) -> str:
@@ -36,7 +33,7 @@ def choose_title(signature: str) -> str:
     lines = [line for line in signature.splitlines() if line.strip()]
     if not lines:
         return ""
-    title = next((line for line in lines if not _LOCATION_LINE.match(line)), lines[0])
+    title = next((line for line in lines if not is_location_line(line)), lines[0])
     return title[:TITLE_LENGTH]
 
 

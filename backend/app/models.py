@@ -234,6 +234,8 @@ class FailureGroup(Base):
     last_run_id: Mapped[int | None] = mapped_column(
         ForeignKey("workflow_runs.id", ondelete="SET NULL")
     )
+    # Smallest group id of the near-duplicate cluster this group belongs to, if any.
+    cluster_id: Mapped[int | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

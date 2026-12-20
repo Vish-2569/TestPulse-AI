@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     FLAKY_MIN_FLIPS: int = 2
     FLAKY_MIN_FAILURES: int = 2
     FAILING_STREAK: int = 3
+    # Best pairwise F1 on the labelled set (python -m scripts.evaluate_clustering).
+    CLUSTER_EPS: float = 0.3
+    CLUSTER_MIN_SAMPLES: int = 2
 
 
 @lru_cache
