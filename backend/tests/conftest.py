@@ -19,14 +19,15 @@ from app import (
     models,  # noqa: F401 - registers every table on Base.metadata
 )
 from app import db as app_db
+from app.auth import CSRF_HEADER, SESSION_COOKIE, create_session
 from app.config import get_settings
 from app.db import Base, get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
 from app.main import app
+from app.ratelimit import limiter
+from tests import TEST_ADMIN_PASSWORD  # noqa: F401 - re-exported for tests
 
-# Tests migrate a fresh container database (test_engine); the startup check would read
-# DATABASE_URL instead. test_schema_check.py turns it back on where it is under test.
-get_settings().SCHEMA_CHECK_ENABLED = False
+# Settings (including the test admin account) are set explicitly in tests/__init__.py.
 
 # Every application table; alembic_version is not part of the models' metadata.
 _TRUNCATE_ALL = text(
@@ -286,14 +287,35 @@ def api_client(test_engine: Engine) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def client(
+def anon_client(
     clean_db: Engine, fake_github: FakeGitHubClient, api_client: TestClient
 ) -> Iterator[TestClient]:
+    """A visitor: no session cookie, no CSRF header."""
+
     def override_db() -> Iterator[Session]:
         with Session(clean_db) as session:
             yield session
 
     overrides = {get_db: override_db, get_github_client: lambda: fake_github}
+    api_client.cookies.clear()
     with patch.dict(app.dependency_overrides, overrides):
         yield api_client
     api_client.cookies.clear()
+    api_client.headers.pop(CSRF_HEADER, None)
+
+
+@pytest.fixture
+def client(anon_client: TestClient) -> Iterator[TestClient]:
+    """Signed in as admin, sending the CSRF header like the dashboard does."""
+    token, _ = create_session(get_settings())
+    anon_client.cookies.set(SESSION_COOKIE, token)
+    anon_client.headers[CSRF_HEADER] = "1"
+    yield anon_client
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limits() -> Iterator[None]:
+    # Limits are per process; each test starts with fresh counters.
+    limiter.reset()
+    yield
+    limiter.reset()

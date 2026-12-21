@@ -6,12 +6,16 @@ database name, on the same Postgres server. Nothing here touches the dev databas
 
 import os
 import re
+import secrets
 
+from argon2 import PasswordHasher
 from sqlalchemy.engine import make_url
 
 E2E_SUFFIX = "_e2e"
 # Stored AI rows use this model name; the E2E API is told it is the current model.
 E2E_MODEL = "gemini-e2e"
+# The E2E admin password: test-only, also in frontend/e2e/support/seed.ts.
+E2E_ADMIN_PASSWORD = "e2e-admin-password-for-tests-only"  # noqa: S105
 SAFE_NAME = re.compile(r"^[a-z0-9_]+$")
 
 
@@ -38,7 +42,8 @@ def require_e2e(url: str) -> str:
 
 
 def e2e_environment(url: str) -> dict[str, str]:
-    """Settings for every E2E process: the E2E database, AI off, schema check off."""
+    """Settings for every E2E process: the E2E database, AI off, schema check off, and a
+    test-only admin account (these values exist only here, never in the dev .env)."""
     return {
         "DATABASE_URL": url,
         "AI_ENABLED": "false",
@@ -46,6 +51,14 @@ def e2e_environment(url: str) -> dict[str, str]:
         "GEMINI_API_KEY": "",
         "GITHUB_TOKEN": "",
         "SCHEMA_CHECK_ENABLED": "false",
+        # Hashed at startup, so no hash or secret is stored in the repository.
+        "ADMIN_PASSWORD_HASH": PasswordHasher().hash(E2E_ADMIN_PASSWORD),
+        "SESSION_SECRET": secrets.token_urlsafe(48),
+        # The E2E site is plain HTTP on 127.0.0.1 (allowed only on localhost).
+        "COOKIE_SECURE": "false",
+        # One machine runs the whole suite (and signs in several times) within minutes.
+        "RATE_LIMIT_LOGIN_PER_15_MIN": "100",
+        "RATE_LIMIT_API_PER_MINUTE": "5000",
     }
 
 

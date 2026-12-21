@@ -31,6 +31,14 @@ export function useReady() {
   })
 }
 
+/** Whether this browser holds an admin session (and whether the server allows admins at all). */
+export function useAuth() {
+  return useQuery({
+    queryKey: queryKeys.auth,
+    queryFn: ({ signal }) => api.auth.me(signal),
+  })
+}
+
 export function useRepos() {
   return useQuery({
     queryKey: queryKeys.repos.all,

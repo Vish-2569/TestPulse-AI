@@ -618,3 +618,10 @@ class ReadyOut(BaseModel):
     ready: bool
     status: Literal["ok", "degraded", "not_ready"]
     checks: ReadyChecksOut
+
+
+class AuthStateOut(BaseModel):
+    authenticated: bool
+    expires_at: datetime | None
+    # False when ADMIN_PASSWORD_HASH is not set: the server is read-only.
+    admin_enabled: bool

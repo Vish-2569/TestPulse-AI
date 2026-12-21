@@ -120,7 +120,8 @@ AI_ANSWERS = {
 
 
 def sha(commit: str) -> str:
-    return hashlib.sha1(f"e2e-{commit}".encode()).hexdigest()
+    # A deterministic fake commit SHA, not a security use.
+    return hashlib.sha1(f"e2e-{commit}".encode(), usedforsecurity=False).hexdigest()
 
 
 class NoGitHub:

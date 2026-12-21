@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -7,9 +8,18 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
+def _env_file() -> Path | None:
+    """The .env to read: PROJECT_ROOT/.env unless TESTPULSE_ENV_FILE names another file, or
+    "none" to read none (the test suite does this so a developer's .env never affects it)."""
+    override = os.environ.get("TESTPULSE_ENV_FILE")
+    if override is None:
+        return PROJECT_ROOT / ".env"
+    return None if override.strip().lower() == "none" else Path(override)
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=PROJECT_ROOT / ".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=_env_file(), env_file_encoding="utf-8", extra="ignore"
     )
 
     DATABASE_URL: str = "postgresql+psycopg://localhost:5432/testpulse"
@@ -25,6 +35,23 @@ class Settings(BaseSettings):
     WORKER_HEARTBEAT_SECONDS: int = 15
     # "text" for people, "json" for log collectors (one JSON object per line).
     LOG_FORMAT: Literal["text", "json"] = "text"
+    # Admin sign-in (docs/security.md). Without a hash, admin actions are disabled (read-only).
+    ADMIN_PASSWORD_HASH: str | None = None  # argon2id: python -m scripts.hash_password
+    SESSION_SECRET: str | None = None  # required (>= 32 chars) when ADMIN_PASSWORD_HASH is set
+    SESSION_MAX_AGE_HOURS: float = 8
+    # false only for plain-HTTP development on localhost / 127.0.0.1 (enforced at sign-in).
+    COOKIE_SECURE: bool = True
+    # Comma-separated proxy IPs or CIDRs whose X-Forwarded-For / X-Forwarded-Proto are trusted.
+    TRUSTED_PROXIES: str = ""
+    # Comma-separated origins allowed to call the API cross-origin (none: same origin only).
+    ALLOWED_ORIGINS: str = ""
+    DOCS_ENABLED: bool = True
+    MAX_BODY_BYTES: int = 1_000_000
+    WEBHOOK_MAX_BODY_BYTES: int = 25_000_000  # GitHub's own webhook payload cap
+    # Per client IP and per API instance (in memory).
+    RATE_LIMIT_LOGIN_PER_15_MIN: int = 5
+    RATE_LIMIT_ANALYSIS_PER_HOUR: int = 10
+    RATE_LIMIT_API_PER_MINUTE: int = 300
     GITHUB_TOKEN: str | None = None
     GITHUB_API_URL: str = "https://api.github.com"
     WEBHOOK_SECRET: str | None = None

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { reopenGroup, signIn } from './support/admin'
 import { SEED } from './support/seed'
 import { TestPulse } from './support/testpulse'
 
@@ -6,13 +7,14 @@ let groupId: string | null = null
 
 // Restore the seed even if the test fails half-way: the group must end up open.
 test.afterEach(async ({ request }) => {
-  if (groupId) await request.patch(`/api/failure-groups/${groupId}`, { data: { status: 'open' } })
+  if (groupId) await reopenGroup(request, groupId)
   groupId = null
 })
 
 test('resolving and reopening a group updates the overview without a reload', async ({ page }) => {
   const app = new TestPulse(page)
   await app.open()
+  await signIn(page)
   const openTile = page.getByRole('region', { name: 'Open failure groups', exact: true })
   await expect(openTile.getByText('3', { exact: true })).toBeVisible()
   // A marker that only survives client-side navigation.

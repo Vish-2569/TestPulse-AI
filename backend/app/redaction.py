@@ -13,8 +13,9 @@ MASKED = "***"
 _PRIVATE_KEY_LINE = "[REDACTED:private_key]"
 _KEY_BEGIN = re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----")
 _KEY_END = re.compile(r"-----END [A-Z0-9 ]*PRIVATE KEY-----")
+# Names of keys whose values get redacted (a regex alternation), not a credential.
 _SECRET_KEYS = (
-    "password|passwd|pwd|secret|token|api_key|apikey|access_token|client_secret|private_key"
+    "password|passwd|pwd|secret|token|api_key|apikey|access_token|client_secret|private_key"  # noqa: S105
 )
 _IGNORED_VALUES = {"", "null", "none", "true", "false"}
 _SECRET_WORDS = ("password", "passwd", "pwd", "secret", "token", "apikey", "api_key", "private_key")

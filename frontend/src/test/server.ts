@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw/http'
 import { setupServer } from 'msw/node'
-import type { Health, Ready, Repo } from '../api/client'
+import type { AuthState, Health, Ready, Repo } from '../api/client'
 import { failureHandlers } from './failureFixtures'
 import { flakyHandlers } from './flakyFixtures'
 import { runHandlers } from './runFixtures'
@@ -27,6 +27,16 @@ export const repos: Repo[] = [
 
 const health: Health = { status: 'ok', version: '0.1.0' }
 
+/** Default: signed in as admin, so action tests can use the buttons. */
+export function authState(overrides: Partial<AuthState> = {}): AuthState {
+  return {
+    authenticated: true,
+    expires_at: new Date(Date.now() + 8 * 3_600_000).toISOString(),
+    admin_enabled: true,
+    ...overrides,
+  }
+}
+
 export function readyFixture(overrides: Partial<Ready['checks']> = {}): Ready {
   const checks: Ready['checks'] = {
     database: 'ok',
@@ -52,6 +62,8 @@ export function readyFixture(overrides: Partial<Ready['checks']> = {}): Ready {
 export const defaultHandlers = [
   http.get('/api/health', () => HttpResponse.json(health)),
   http.get('/api/ready', () => HttpResponse.json(readyFixture())),
+  http.get('/api/auth/me', () => HttpResponse.json(authState())),
+  http.post('/api/auth/logout', () => HttpResponse.json(authState({ authenticated: false, expires_at: null }))),
   http.get('/api/repos', () => HttpResponse.json(repos)),
   http.get('/api/repos/:repoId/summary', ({ request, params }) => {
     const days = Number(new URL(request.url).searchParams.get('days') ?? 14)

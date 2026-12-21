@@ -4,6 +4,7 @@ import { api, ApiError, type Analysis } from '../../api/client'
 import { useAnalysis } from '../../api/hooks'
 import { queryKeys } from '../../api/queryKeys'
 import { CategoryBadge } from '../../components/CategoryBadge'
+import { useAdmin } from '../../auth/admin'
 import { EmptyState } from '../../components/EmptyState'
 import { ErrorState } from '../../components/ErrorState'
 import { LoadingState } from '../../components/LoadingState'
@@ -33,7 +34,7 @@ function Evidence({ analysis }: { analysis: Analysis }) {
   )
 }
 
-function Reanalyse({ groupId }: { groupId: number }) {
+function ReanalyseButton({ groupId }: { groupId: number }) {
   const queryClient = useQueryClient()
   const [message, setMessage] = useState<string | null>(null)
   const [queuedAt, setQueuedAt] = useState<number | null>(null)
@@ -76,6 +77,12 @@ function Reanalyse({ groupId }: { groupId: number }) {
       </p>
     </div>
   )
+}
+
+/** Re-analysis costs AI calls: admins only (the server enforces it too). */
+function Reanalyse({ groupId }: { groupId: number }) {
+  const admin = useAdmin()
+  return admin.signedIn ? <ReanalyseButton groupId={groupId} /> : null
 }
 
 export function AnalysisCard({ groupId }: { groupId: number }) {

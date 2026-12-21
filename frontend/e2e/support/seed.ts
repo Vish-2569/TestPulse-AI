@@ -1,5 +1,7 @@
 /** What scripts/seed_e2e.py creates; keep in sync with the seed. */
 export const SEED = {
+  // Test-only admin password of the E2E environment (backend/scripts/e2e_env.py).
+  adminPassword: 'e2e-admin-password-for-tests-only',
   flakyTest: 'tests.test_inventory::test_inventory_sync_is_flaky',
   groups: {
     flaky: 'Failed: Timeout (>2.0s) from pytest-timeout.',

@@ -15,6 +15,8 @@ SECRETS = {
     "GEMINI_API_KEY": "AIza-not-a-real-key-123456",
     "GITHUB_TOKEN": "ghp_notarealtoken0000000000000000000000",
     "WEBHOOK_SECRET": "whsec-not-real-987654",
+    "ADMIN_PASSWORD_HASH": "$argon2id$v=19$m=65536,t=3,p=4$bm90LWEtc2FsdA$bm90LWEtcmVhbC1oYXNo",
+    "SESSION_SECRET": "session-secret-not-real-" + "x" * 24,
 }
 
 
@@ -172,3 +174,34 @@ def test_the_pool_replaces_connections_killed_by_a_postgres_restart(test_engine)
             assert connection.scalar(text("SELECT pg_backend_pid()")) != pid
     finally:
         engine.dispose()
+
+
+# ------------------------------------------------------------------ admin settings
+
+
+def test_no_admin_hash_is_a_warning_and_the_server_is_read_only():
+    warnings = validate_settings(settings(ADMIN_PASSWORD_HASH=None), "api")
+    assert warnings == [
+        "ADMIN_PASSWORD_HASH is not set: admin actions are disabled (read-only server)."
+    ]
+
+
+@pytest.mark.parametrize("secret", [None, "", "too-short"])
+def test_an_admin_hash_needs_a_session_secret(secret):
+    with pytest.raises(StartupError, match="SESSION_SECRET must be set") as error:
+        validate_settings(settings(SESSION_SECRET=secret), "api")
+    assert_no_secret(str(error.value))
+
+
+def test_the_admin_hash_must_be_argon2id():
+    with pytest.raises(StartupError, match="is not an argon2id hash") as error:
+        validate_settings(settings(ADMIN_PASSWORD_HASH="$2b$12$bcrypt-not-accepted"), "api")
+    assert "bcrypt-not-accepted" not in str(error.value)
+
+
+def test_insecure_cookies_are_a_warning():
+    expected = (
+        "COOKIE_SECURE=false: the session cookie may travel over plain HTTP. "
+        "Sign-in is only allowed on localhost in this mode."
+    )
+    assert validate_settings(settings(COOKIE_SECURE=False), "api") == [expected]

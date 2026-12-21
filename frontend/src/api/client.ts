@@ -6,6 +6,7 @@ export const API_TIMEOUT_MS = 15_000
 
 export type Health = paths['/api/health']['get']['responses'][200]['content']['application/json']
 export type Ready = components['schemas']['ReadyOut']
+export type AuthState = components['schemas']['AuthStateOut']
 export type WorkerCheck = Ready['checks']['worker']
 export type Repo = components['schemas']['RepoOut']
 export type RepoSummary = components['schemas']['RepoSummaryOut']
@@ -48,10 +49,18 @@ export class ApiError extends Error {
   readonly detail: unknown
   /** The API's X-Request-ID for this failure, to quote when reporting it. */
   readonly requestId: string | null
+  /** Seconds to wait before retrying (Retry-After on a 429). */
+  readonly retryAfter: number | null
 
   constructor(
     message: string,
-    options: { status: number; kind: ApiErrorKind; detail?: unknown; requestId?: string | null },
+    options: {
+      status: number
+      kind: ApiErrorKind
+      detail?: unknown
+      requestId?: string | null
+      retryAfter?: number | null
+    },
   ) {
     super(message)
     this.name = 'ApiError'
@@ -59,12 +68,18 @@ export class ApiError extends Error {
     this.kind = options.kind
     this.detail = options.detail ?? null
     this.requestId = options.requestId ?? null
+    this.retryAfter = options.retryAfter ?? null
   }
 
   get isClientError(): boolean {
     return this.status >= 400 && this.status < 500
   }
 }
+
+/** Dispatched on window when a state-changing request gets 401: the dashboard asks to sign in. */
+export const UNAUTHORIZED_EVENT = 'testpulse:unauthorized'
+/** Required by the API on every state-changing request (cross-site forms cannot set it). */
+export const CSRF_HEADER = 'X-TestPulse-CSRF'
 
 export type RequestOptions = {
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
@@ -106,6 +121,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   try {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (body !== undefined) headers['Content-Type'] = 'application/json'
+    if (method !== 'GET') headers[CSRF_HEADER] = '1'
     const url = new URL(`${API_BASE}${path}`, window.location.origin)
     let response: Response
     try {
@@ -114,6 +130,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
+        // The admin session is an HttpOnly cookie; nothing about it is readable from JS.
+        credentials: 'include',
       })
     } catch (error) {
       if (timedOut) {
@@ -131,11 +149,16 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (!response.ok) {
       const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : data
       const bodyId = data && typeof data === 'object' && 'request_id' in data ? data.request_id : null
+      const retryAfter = Number.parseInt(response.headers.get('Retry-After') ?? '', 10)
+      if (response.status === 401 && method !== 'GET' && path !== '/auth/login') {
+        window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+      }
       throw new ApiError(errorMessage(response.status, data), {
         status: response.status,
         kind: 'http',
         detail,
         requestId: response.headers.get('X-Request-ID') ?? (typeof bodyId === 'string' ? bodyId : null),
+        retryAfter: Number.isFinite(retryAfter) ? retryAfter : null,
       })
     }
     return data as T
@@ -168,6 +191,11 @@ export const api = {
       if (error instanceof ApiError && error.status === 503 && isReady(error.detail)) return error.detail
       throw error
     }
+  },
+  auth: {
+    me: (signal?: AbortSignal) => request<AuthState>('/auth/me', { signal }),
+    login: (password: string) => request<AuthState>('/auth/login', { method: 'POST', body: { password } }),
+    logout: () => request<AuthState>('/auth/logout', { method: 'POST' }),
   },
   repos: {
     list: (signal?: AbortSignal) => request<Repo[]>('/repos', { signal }),

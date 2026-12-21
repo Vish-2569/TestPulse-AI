@@ -13,10 +13,12 @@ import { LoadingState } from '../../components/LoadingState'
 import { formatTimeAgo } from '../../format'
 import { repoPath } from '../../navigation'
 import { useRepo } from '../RepoRoute'
+import { AdminNote } from '../../auth/AdminNote'
+import { useAdmin } from '../../auth/admin'
 import { AnalysisCard } from './AnalysisCard'
 import { OccurrencesTable } from './OccurrencesTable'
 
-function StatusAction({ group }: { group: FailureGroupDetail }) {
+function StatusActionButton({ group }: { group: FailureGroupDetail }) {
   const repo = useRepo()
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
@@ -33,6 +35,10 @@ function StatusAction({ group }: { group: FailureGroupDetail }) {
       // The detail, the lists of every status tab and the overview counts all change.
       void queryClient.invalidateQueries({ queryKey: queryKeys.failureGroups.all })
       void queryClient.invalidateQueries({ queryKey: queryKeys.repos.summaries(repo.id) })
+    },
+    onError: (error) => {
+      // The session expired: the sign-in dialog opens instead (see AdminProvider).
+      if (error instanceof ApiError && error.status === 401) setConfirming(false)
     },
   })
   const open = () => {
@@ -73,6 +79,15 @@ function StatusAction({ group }: { group: FailureGroupDetail }) {
       />
     </>
   )
+}
+
+/** Resolve / Reopen for admins; everyone else sees why the button is missing. */
+function StatusAction({ group }: { group: FailureGroupDetail }) {
+  const admin = useAdmin()
+  if (!admin.signedIn) {
+    return <AdminNote />
+  }
+  return <StatusActionButton group={group} />
 }
 
 function Header({ group }: { group: FailureGroupDetail }) {

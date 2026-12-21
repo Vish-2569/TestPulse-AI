@@ -44,6 +44,28 @@ def validate_settings(settings: Settings, role: Role) -> list[str]:
             "GITHUB_TOKEN is not set. The worker needs it to read workflow runs from GitHub; "
             "add it to .env."
         )
+    if role == "api":
+        admin_hash = (settings.ADMIN_PASSWORD_HASH or "").strip()
+        if admin_hash and not admin_hash.startswith("$argon2id$"):
+            errors.append(
+                "ADMIN_PASSWORD_HASH is not an argon2id hash. Create one with: "
+                "python -m scripts.hash_password"
+            )
+        if admin_hash and len((settings.SESSION_SECRET or "").strip()) < 32:
+            errors.append(
+                "SESSION_SECRET must be set (at least 32 characters) when ADMIN_PASSWORD_HASH "
+                'is set. Generate one with: python -c "import secrets; '
+                'print(secrets.token_urlsafe(48))"'
+            )
+        if not admin_hash:
+            warnings.append(
+                "ADMIN_PASSWORD_HASH is not set: admin actions are disabled (read-only server)."
+            )
+        if not settings.COOKIE_SECURE:
+            warnings.append(
+                "COOKIE_SECURE=false: the session cookie may travel over plain HTTP. "
+                "Sign-in is only allowed on localhost in this mode."
+            )
     if role == "api" and not (settings.WEBHOOK_SECRET or "").strip():
         warnings.append(
             "WEBHOOK_SECRET is not set: GitHub webhooks are disabled (deliveries are rejected). "

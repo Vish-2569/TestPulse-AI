@@ -1,4 +1,6 @@
 import { Link, Outlet, useParams } from 'react-router'
+import { AdminControls } from '../auth/AdminControls'
+import { AdminProvider } from '../auth/AdminProvider'
 import { ApiStatus } from './ApiStatus'
 import { NavTabs } from './NavTabs'
 import { RepoSelector } from './RepoSelector'
@@ -7,6 +9,7 @@ import { WorkerBanner } from './WorkerBanner'
 export function AppLayout() {
   const { repoId } = useParams()
   return (
+    <AdminProvider>
     <div className="min-h-dvh bg-slate-50 text-slate-900">
       <a
         href="#main"
@@ -30,7 +33,8 @@ export function AppLayout() {
             TestPulse
           </Link>
           <RepoSelector />
-          <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <AdminControls />
             <ApiStatus />
           </div>
         </div>
@@ -45,5 +49,6 @@ export function AppLayout() {
         <Outlet />
       </main>
     </div>
+    </AdminProvider>
   )
 }

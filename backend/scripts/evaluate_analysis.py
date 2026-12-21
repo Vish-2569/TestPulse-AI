@@ -352,8 +352,13 @@ def _display_path(path: Path) -> str:
 
 def dataset_commit(path: Path) -> str:
     def git(*args: str) -> str:
-        completed = subprocess.run(
-            ["git", *args], cwd=ROOT, capture_output=True, text=True, check=False
+        # A fixed git command with internal arguments and no shell; git from PATH is intended.
+        completed = subprocess.run(  # noqa: S603
+            ["git", *args],  # noqa: S607
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         return completed.stdout.strip() if completed.returncode == 0 else ""
 

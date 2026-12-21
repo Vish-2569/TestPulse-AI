@@ -4,7 +4,8 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -14,8 +15,15 @@ from app.db import get_db
 from app.logging_setup import configure_logging
 from app.middleware import RequestContextMiddleware
 from app.readiness import readiness
-from app.routers import failure_groups, flaky, jobs, repos, runs, tests, webhooks
+from app.routers import auth, failure_groups, flaky, jobs, repos, runs, tests, webhooks
 from app.schemas import HealthOut, ReadyOut
+from app.security import (
+    AdminGuardMiddleware,
+    BodyLimitMiddleware,
+    CorsMiddleware,
+    RateLimitMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.startup import StartupError, run_startup_checks
 
 logger = logging.getLogger(__name__)
@@ -41,7 +49,14 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="TestPulse API", version="0.1.0", lifespan=lifespan)
+# Added innermost first: the request context (IDs, access log, safe 500s) wraps everything.
+app.add_middleware(AdminGuardMiddleware)
+app.add_middleware(BodyLimitMiddleware)
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(CorsMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(RequestContextMiddleware)
+app.include_router(auth.router)
 app.include_router(repos.router)
 app.include_router(runs.router)
 app.include_router(jobs.router)
@@ -69,3 +84,13 @@ def ready(db: Annotated[Session, Depends(get_db)]):
     return JSONResponse(
         ReadyOut(**result).model_dump(mode="json"), status_code=200 if result["ready"] else 503
     )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's default 422 echoes the submitted value ("input"), which could be a password.
+    Keep where and why, never what."""
+    errors = [
+        {k: v for k, v in error.items() if k not in ("input", "ctx")} for error in exc.errors()
+    ]
+    return JSONResponse({"detail": errors}, status_code=422)

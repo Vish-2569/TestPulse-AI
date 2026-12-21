@@ -56,6 +56,10 @@ and give results that depend on whatever was synced last. So:
   schema, applies all migrations (`alembic upgrade head`) and loads a fixed scenario;
 - the API for E2E runs with `AI_ENABLED=false` (no Gemini calls), the startup schema check off,
   and no GitHub token (no GitHub calls).
+- a test-only admin account exists only in the E2E environment (`scripts/e2e_env.py`): the password
+  is fixed and also in `e2e/support/seed.ts`, its argon2id hash and the session secret are
+  generated at startup, cookies are non-Secure (plain HTTP on 127.0.0.1) and rate limits are raised
+  so one machine can run the whole suite;
 - no worker runs in E2E: the seed records one worker heartbeat and `seed_e2e --hold` refreshes
   it every 15 s for the whole run, so the "worker stale" banner never shows and the header says
   "API online". The E2E API logs only warnings and errors (no per-request access lines).
@@ -97,10 +101,11 @@ test, median duration 1m 55s.
 | --- | --- |
 | `overview.spec.ts` | KPI tiles show the seeded values; the 7/14/30-day switch updates the URL and the numbers; the top failure group opens its detail page |
 | `triage.spec.ts` | known-flaky-only run: amber verdict, "Known flaky" label; new-failure branch run: red verdict, "New" badge, its group shows the analysis, JUnit-labelled evidence lines and "AI and rules agree" |
-| `resolve.spec.ts` | Cancel sends no request; resolve via the confirm dialog → "Resolved" → Overview shows N−1 without a reload; Reopen → N again (an `afterEach` reopens the group if the test fails half-way) |
+| `resolve.spec.ts` | signs in as admin first; Cancel sends no request; resolve via the confirm dialog → "Resolved" → Overview shows N−1 without a reload; Reopen → N again (an `afterEach` reopens the group if the test fails half-way) |
 | `weak.spec.ts` | a weak AI answer shows "Check before acting" and the translated `ungrounded_reference` warning |
 | `flaky.spec.ts` | "Why it's marked Flaky" sentences; one history row per variant; squares link to the expected GitHub run URLs (asserted, not followed); "See failure group" works |
 | `filters.spec.ts` | search "babel" narrows the list; Resolved tab; Clear filters; filters survive a reload; Back restores the previous filters |
+| `admin.spec.ts` | signed out: no Resolve button and a direct PATCH gets 401; signed in: buttons and API work; no CSRF header: 403; sign out removes the buttons; a wrong password gets the generic error |
 | `security.spec.ts` | the XSS strings render as visible text on the overview, list, detail and run pages; no `img[src=x]`, `[onerror]` or injected `<script>`; any browser dialog fails the test |
 | `resilience.spec.ts` | API calls aborted: error state with Retry and "API offline"; API back: Retry recovers the page |
 | `a11y.spec.ts` | axe-core (WCAG 2.0/2.1 A and AA) on the overview, failures, a failure detail, the flaky test and a run page: no serious or critical violations (any found are printed) |

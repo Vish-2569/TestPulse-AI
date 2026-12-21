@@ -2,6 +2,7 @@
 export const queryKeys = {
   health: ['health'] as const,
   ready: ['ready'] as const,
+  auth: ['auth', 'me'] as const,
   repos: {
     all: ['repos'] as const,
     detail: (repoId: number) => ['repos', repoId] as const,

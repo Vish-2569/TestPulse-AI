@@ -1,6 +1,7 @@
 """The E2E environment never points at a database whose name lacks the "_e2e" suffix."""
 
 import pytest
+from argon2 import PasswordHasher
 
 from scripts import e2e_env
 
@@ -37,3 +38,13 @@ def test_environment_disables_ai_and_the_schema_check():
     env = e2e_env.e2e_environment("postgresql+psycopg://u:p@localhost/testpulse_e2e")
     assert env["AI_ENABLED"] == "false" and env["SCHEMA_CHECK_ENABLED"] == "false"
     assert env["GEMINI_MODEL"] == e2e_env.E2E_MODEL and env["GITHUB_TOKEN"] == ""
+
+
+def test_environment_has_a_test_only_admin_account():
+    env = e2e_env.e2e_environment("postgresql+psycopg://u:p@localhost/testpulse_e2e")
+    assert PasswordHasher().verify(env["ADMIN_PASSWORD_HASH"], e2e_env.E2E_ADMIN_PASSWORD)
+    assert len(env["SESSION_SECRET"]) >= 32
+    # A fresh secret per process: nothing to leak from the repository.
+    other = e2e_env.e2e_environment("postgresql+psycopg://u:p@localhost/testpulse_e2e")
+    assert other["SESSION_SECRET"] != env["SESSION_SECRET"]
+    assert env["COOKIE_SECURE"] == "false"

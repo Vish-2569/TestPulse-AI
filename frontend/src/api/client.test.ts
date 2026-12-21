@@ -1,8 +1,8 @@
 import { delay } from 'msw'
 import { http, HttpResponse } from 'msw/http'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { readyFixture, server } from '../test/server'
-import { api, ApiError, request } from './client'
+import { api, ApiError, request, UNAUTHORIZED_EVENT } from './client'
 import { shouldRetry } from './queryClient'
 
 async function failure(promise: Promise<unknown>): Promise<ApiError> {
@@ -141,5 +141,44 @@ describe('request IDs and readiness', () => {
   test('a 503 from /api/ready without checks is still an error', async () => {
     server.use(http.get('/api/ready', () => new HttpResponse('Service Unavailable', { status: 503 })))
     expect((await failure(api.ready())).status).toBe(503)
+  })
+})
+
+describe('admin session plumbing', () => {
+  test('requests include credentials; only state-changing ones send the CSRF header', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch')
+    try {
+      await api.repos.list()
+      server.use(http.post('/api/auth/logout', () => HttpResponse.json({ authenticated: false, expires_at: null, admin_enabled: true })))
+      await api.auth.logout()
+      const [getCall, postCall] = spy.mock.calls.map(([, init]) => init as RequestInit)
+      expect(getCall.credentials).toBe('include')
+      expect((getCall.headers as Record<string, string>)['X-TestPulse-CSRF']).toBeUndefined()
+      expect(postCall.credentials).toBe('include')
+      expect((postCall.headers as Record<string, string>)['X-TestPulse-CSRF']).toBe('1')
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  test('a 429 carries Retry-After; a 401 on a write announces it, on a read it does not', async () => {
+    server.use(
+      http.post('/api/auth/login', () => HttpResponse.json({ detail: 'slow down' }, { status: 429, headers: { 'Retry-After': '42' } })),
+      http.post('/api/repos/1/sync', () => HttpResponse.json({ detail: 'Sign in' }, { status: 401 })),
+      http.get('/api/repos', () => HttpResponse.json({ detail: 'Sign in' }, { status: 401 })),
+    )
+    expect((await failure(api.auth.login('x'))).retryAfter).toBe(42)
+    let announced = 0
+    const listener = () => {
+      announced += 1
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, listener)
+    try {
+      await failure(request('/repos/1/sync', { method: 'POST' }))
+      await failure(api.repos.list())
+    } finally {
+      window.removeEventListener(UNAUTHORIZED_EVENT, listener)
+    }
+    expect(announced).toBe(1)
   })
 })

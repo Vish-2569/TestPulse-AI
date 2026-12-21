@@ -1,0 +1,3 @@
+# Fake RSA private key used as a fixture: test_ai_prompt.py checks that private keys are
+# redacted from AI prompts. It was generated for the test and never used anywhere.
+d7f3caf273bd447ee8ac65f616205fc59da207d3:backend/tests/test_ai_prompt.py:private-key:78
