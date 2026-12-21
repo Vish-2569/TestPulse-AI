@@ -14,3 +14,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Pinned base images (backend/Dockerfile, frontend/Dockerfile) and postgres in docker-compose.yml.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly

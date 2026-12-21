@@ -1,0 +1,33 @@
+# The image copies only app/, alembic/, alembic.ini, requirements.txt and
+# scripts/hash_password.py. Everything below stays out of the build context.
+
+# Secrets and local settings
+**/.env
+**/.env.*
+
+# Environments, caches and build output
+.venv/
+venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.cache/
+node_modules/
+dist/
+build/
+*.egg-info/
+
+# Tests and their output
+tests/
+test-results/
+playwright-report/
+htmlcov/
+.coverage
+
+# Version control and Docker files
+.git/
+.gitignore
+Dockerfile
+.dockerignore

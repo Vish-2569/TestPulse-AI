@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url'
 
 /** Ports and paths shared by playwright.config.ts and the global setup. */
 export const BACKEND_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../backend')
-export const API_PORT = Number(process.env.E2E_API_PORT ?? 8001)
-export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3001)
+export const API_PORT = Number(process.env.E2E_API_PORT ?? 8011)
+export const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3011)
 export const API_URL = `http://127.0.0.1:${API_PORT}`
 export const WEB_URL = `http://127.0.0.1:${WEB_PORT}`
 

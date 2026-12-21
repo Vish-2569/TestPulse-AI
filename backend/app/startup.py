@@ -5,6 +5,7 @@ settings but never print their values, and show the database host and port, neve
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Literal
@@ -18,6 +19,21 @@ from app.schema_check import SchemaOutdated, check_schema
 
 logger = logging.getLogger(__name__)
 Role = Literal["api", "worker"]
+
+# PHC string format of an argon2id hash: $argon2id$v=19$m=65536,t=3,p=4$<salt>$<hash>
+# (salt and hash in unpadded base64).
+ARGON2ID_HASH = re.compile(
+    r"\$argon2id\$v=\d+\$m=\d+,t=\d+,p=\d+\$[A-Za-z0-9+/]+\$[A-Za-z0-9+/]+",
+)
+INVALID_ADMIN_HASH = (
+    "ADMIN_PASSWORD_HASH is not a valid argon2id hash; in .env wrap it in single quotes "
+    "(ADMIN_PASSWORD_HASH='$argon2id$...'), because Docker Compose replaces \"$name\" in "
+    "unquoted values. Create a hash with: python -m scripts.hash_password"
+)
+
+
+def is_argon2id_hash(value: str) -> bool:
+    return ARGON2ID_HASH.fullmatch(value) is not None
 
 
 class StartupError(RuntimeError):
@@ -46,11 +62,8 @@ def validate_settings(settings: Settings, role: Role) -> list[str]:
         )
     if role == "api":
         admin_hash = (settings.ADMIN_PASSWORD_HASH or "").strip()
-        if admin_hash and not admin_hash.startswith("$argon2id$"):
-            errors.append(
-                "ADMIN_PASSWORD_HASH is not an argon2id hash. Create one with: "
-                "python -m scripts.hash_password"
-            )
+        if admin_hash and not is_argon2id_hash(admin_hash):
+            errors.append(INVALID_ADMIN_HASH)
         if admin_hash and len((settings.SESSION_SECRET or "").strip()) < 32:
             errors.append(
                 "SESSION_SECRET must be set (at least 32 characters) when ADMIN_PASSWORD_HASH "

@@ -3,6 +3,7 @@
 import socket
 
 import pytest
+from argon2 import PasswordHasher
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
@@ -193,10 +194,47 @@ def test_an_admin_hash_needs_a_session_secret(secret):
     assert_no_secret(str(error.value))
 
 
-def test_the_admin_hash_must_be_argon2id():
-    with pytest.raises(StartupError, match="is not an argon2id hash") as error:
-        validate_settings(settings(ADMIN_PASSWORD_HASH="$2b$12$bcrypt-not-accepted"), "api")
-    assert "bcrypt-not-accepted" not in str(error.value)
+INVALID_HASH_MESSAGE = (
+    "ADMIN_PASSWORD_HASH is not a valid argon2id hash; in .env wrap it in single quotes "
+    "(ADMIN_PASSWORD_HASH='$argon2id$...'), because Docker Compose replaces \"$name\" in "
+    "unquoted values. Create a hash with: python -m scripts.hash_password"
+)
+
+
+@pytest.mark.parametrize(
+    "bad_hash",
+    [
+        # What Docker Compose passes on for an unquoted or double-quoted hash in .env: every
+        # "$name" is replaced by an (unset) variable, leaving only this.
+        pytest.param("=19=65536,t=3,p=4", id="compose-interpolated"),
+        pytest.param("$2b$12$bcrypt-not-accepted", id="bcrypt"),
+        pytest.param("$argon2i$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA", id="argon2i-not-id"),
+        pytest.param("$argon2id$v=19$m=65536,t=3,p=4$c2FsdA", id="truncated"),
+        pytest.param("'$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA'", id="literal-quotes"),
+    ],
+)
+def test_an_invalid_admin_hash_stops_the_api_with_a_clear_message(bad_hash):
+    with pytest.raises(StartupError) as error:
+        validate_settings(settings(ADMIN_PASSWORD_HASH=bad_hash), "api")
+    assert str(error.value) == INVALID_HASH_MESSAGE
+    assert bad_hash not in str(error.value)
+
+
+def test_a_real_argon2id_hash_is_accepted_and_never_printed(caplog):
+    real_hash = PasswordHasher().hash("a-password-used-only-here")
+    assert validate_settings(settings(ADMIN_PASSWORD_HASH=real_hash), "api") == []
+    assert real_hash not in caplog.text
+
+
+def test_a_single_quoted_hash_in_env_is_read_literally(tmp_path, monkeypatch):
+    """The documented .env form works for local development too (python-dotenv)."""
+    monkeypatch.delenv("ADMIN_PASSWORD_HASH", raising=False)  # the environment would win
+    real_hash = PasswordHasher().hash("a-password-used-only-here")
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"ADMIN_PASSWORD_HASH='{real_hash}'\n", encoding="utf-8")
+    loaded = Settings(_env_file=env_file)
+    assert loaded.ADMIN_PASSWORD_HASH == real_hash
+    assert validate_settings(settings(ADMIN_PASSWORD_HASH=loaded.ADMIN_PASSWORD_HASH), "api") == []
 
 
 def test_insecure_cookies_are_a_warning():

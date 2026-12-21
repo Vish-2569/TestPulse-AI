@@ -1,4 +1,4 @@
-"""Run the API for end-to-end tests: python -m scripts.e2e_server [--port 8001].
+"""Run the API for end-to-end tests: python -m scripts.e2e_server [--port 8011].
 
 Uses the E2E database (see scripts.e2e_env), with AI and the startup schema check off.
 """
@@ -12,7 +12,7 @@ from scripts.e2e_env import apply_e2e_environment
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8001)
+    parser.add_argument("--port", type=int, default=8011)
     args = parser.parse_args()
     url = apply_e2e_environment()
     # The API waits for its database at startup; on a first run the seed has not created it yet.

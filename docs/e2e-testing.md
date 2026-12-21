@@ -20,24 +20,24 @@ Prerequisites, once:
 - `npx playwright install chromium` in `frontend/`.
 
 That is all: `npm run e2e` resets and seeds the E2E database (`globalSetup`), starts the API
-(`python -m scripts.e2e_server`) on 127.0.0.1:8001 and Vite on 127.0.0.1:3001 (proxying `/api`
-to 8001), and stops both afterwards. Servers are never reused, so a stale server pointing at
+(`python -m scripts.e2e_server`) on 127.0.0.1:8011 and Vite on 127.0.0.1:3011 (proxying `/api`
+to 8011), and stops both afterwards. Servers are never reused, so a stale server pointing at
 another database cannot be picked up by mistake.
 
-Environment variables (all optional):
+Optional environment variables (set in the shell that runs Playwright, not in the root `.env`):
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `E2E_DATABASE_URL` | dev `DATABASE_URL` with `_e2e` appended to the database name | The E2E database; its name must end with `_e2e` |
-| `E2E_API_PORT` | `8001` | Port of the E2E API (use another one if 8001 is taken) |
-| `E2E_WEB_PORT` | `3001` | Port of the E2E Vite server |
+| `E2E_API_PORT` | `8011` | Port of the E2E API (use another one if 8011 is taken) |
+| `E2E_WEB_PORT` | `3011` | Port of the E2E Vite server |
 | `E2E_PYTHON` | `backend/.venv` Python, else `python` | Python used for the seed and the API |
 
 Run one spec: `npx playwright test e2e/triage.spec.ts`. Re-seed by hand:
 `python -m scripts.seed_e2e` in `backend/`.
 
-If port 8001 is taken (Playwright stops with "is already used"), pick another one, e.g.
-`E2E_API_PORT=8011 npm run e2e` (PowerShell: `$env:E2E_API_PORT='8011'; npm run e2e`).
+If port 8011 is taken (Playwright stops with "is already used"), pick another one, e.g.
+`E2E_API_PORT=8012 npm run e2e` (PowerShell: `$env:E2E_API_PORT='8012'; npm run e2e`).
 
 Only one E2E run can use the database at a time. Every run re-seeds it, so a run holds a
 PostgreSQL advisory lock on the E2E database from the seed until the end (`scripts/e2e_lock.py`,

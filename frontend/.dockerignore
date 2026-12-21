@@ -1,0 +1,27 @@
+# The build stage needs package*.json, index.html, the configs, src/ (and e2e/ for the
+# type check). Everything below stays out of the build context.
+
+# Secrets and local settings
+**/.env
+**/.env.*
+*.local
+
+# Dependencies, caches and build output (the image runs npm ci and npm run build itself)
+node_modules/
+dist/
+.vite/
+.eslintcache
+.cache/
+**/__pycache__/
+
+# Test output
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# Version control and Docker files
+.git/
+.gitignore
+Dockerfile
+.dockerignore

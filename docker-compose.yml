@@ -1,19 +1,114 @@
+# TestPulse full stack (docs/docker.md).
+#
+#   docker compose up -d --build     everything: db, migrate, api, worker, web
+#   docker compose up -d db          only the database, for local development (as before)
+#
+# Values come from .env. Wrap ADMIN_PASSWORD_HASH in single quotes there: Compose replaces
+# "$name" in unquoted values, which corrupts an argon2 hash ("$argon2id$...").
+
+x-backend: &backend
+  image: testpulse-backend:local
+  build:
+    context: ./backend
+  env_file:
+    # APP_ENV_FILE lets CI use its own file (.github/docker-ci.env) instead of .env.
+    - path: ${APP_ENV_FILE:-.env}
+  networks: [backend]
+
+# Inside the containers the database is the db service, not localhost:5433 from .env.
+x-database-url: &database-url
+  DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:?Set POSTGRES_USER in .env}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:?Set POSTGRES_DB in .env}
+
+x-hardened: &hardened
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+
 services:
   db:
-    image: postgres:16
+    image: postgres:16.16-trixie
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
     ports:
-      - "${POSTGRES_PORT:-5433}:5432"
+      # Local development only, and only from this machine.
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
       interval: 5s
       timeout: 5s
       retries: 10
 
+  migrate:
+    <<: [*backend, *hardened]
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    healthcheck:
+      disable: true
+
+  api:
+    <<: [*backend, *hardened]
+    environment:
+      <<: *database-url
+      # Trust X-Forwarded-For / X-Forwarded-Proto only from the nginx container.
+      FORWARDED_ALLOW_IPS: ${WEB_EDGE_IP:-172.31.250.10}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend, edge]
+    restart: unless-stopped
+    # Not published: reachable only through web (nginx). Health: GET /api/health (see the image).
+
+  worker:
+    <<: [*backend, *hardened]
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *database-url
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    # SIGTERM lets the current job finish before the worker exits.
+    stop_grace_period: 30s
+    healthcheck:
+      disable: true
+
+  web:
+    <<: *hardened
+    image: testpulse-web:local
+    build:
+      context: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8090}:8080"
+    networks:
+      edge:
+        # Fixed so the api can trust exactly this address as its proxy.
+        ipv4_address: ${WEB_EDGE_IP:-172.31.250.10}
+    restart: unless-stopped
+
+networks:
+  # db, migrate, api, worker
+  backend: {}
+  # web <-> api only. Change EDGE_SUBNET and WEB_EDGE_IP together if the range is taken.
+  edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:-172.31.250.0/24}
+
 volumes:
+  # Same name as before (<project>_pgdata): existing local data is kept.
   pgdata:

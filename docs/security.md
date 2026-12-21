@@ -35,7 +35,7 @@ Put both in `.env` (`ADMIN_PASSWORD_HASH=…`, `SESSION_SECRET=…`) and restart
 
 | Setting | Default | Notes |
 | --- | --- | --- |
-| `ADMIN_PASSWORD_HASH` | unset (read-only) | argon2id only; the API refuses to start with any other format |
+| `ADMIN_PASSWORD_HASH` | unset (read-only) | argon2id only; the API refuses to start with any other format. In `.env`, wrap it in single quotes (docs/docker.md) |
 | `SESSION_SECRET` | unset | required, at least 32 characters, when a hash is set |
 | `SESSION_MAX_AGE_HOURS` | 8 | |
 | `COOKIE_SECURE` | true | `false` only for plain-HTTP development; sign-in then works only on localhost / 127.0.0.1 |
@@ -52,21 +52,40 @@ client can make up to N times as many requests, and a restart resets the counter
 Sessions are stateless: "Sign out" deletes the cookie in that browser. To end every session at
 once, change the admin password (or `SESSION_SECRET`).
 
-## Content Security Policy for the static frontend (Step 3)
+## Content Security Policy and headers for the dashboard (nginx)
 
-The API already sends its headers. The built dashboard will be served by nginx in Step 3 with:
+The API sends its own headers (above). The built dashboard is served by nginx
+(`frontend/nginx.conf`, docs/docker.md), which adds these to every response, error pages and
+proxied `/api/` responses included:
 
 ```
-Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
 X-Content-Type-Options: nosniff
 X-Frame-Options: DENY
 Referrer-Policy: strict-origin-when-cross-origin
 Permissions-Policy: camera=(), microphone=(), geolocation=()
 Cross-Origin-Opener-Policy: same-origin
-Strict-Transport-Security: max-age=31536000; includeSubDomains   (HTTPS only)
 ```
 
-Why it fits: Vite builds plain script and CSS files with no inline `<script>` and no `eval`.
-React applies `style={…}` through the DOM style API, which `style-src 'self'` does not block.
-The dashboard only calls its own `/api` (`connect-src 'self'`). The policy should be checked
-in Step 3 with the browser console and an E2E run against the nginx image.
+For `/api/` responses nginx hides the API's copies of the shared headers, so each header is sent
+once. HSTS belongs to the HTTPS terminator in front of nginx. The API adds HSTS itself when it sees
+`X-Forwarded-Proto: https`.
+
+**No exceptions were needed:** there is no `'unsafe-inline'`, no `'unsafe-eval'` and no hashes.
+Vite builds plain script and CSS files with no inline `<script>` and no `eval`. React applies
+`style={…}` (the trend chart height, the loading skeleton widths) through the DOM style API (CSSOM),
+which `style-src` does not restrict. Only `style="…"` attributes in parsed HTML are blocked
+(`style-src-attr`), and the dashboard never renders HTML strings. The dashboard only calls its own
+`/api` (`connect-src 'self'`).
+
+How this was checked: `npm run csp:check` (frontend/csp/csp.spec.ts) opens the production build
+through nginx in Chromium. It records every `securitypolicyviolation` event and CSP console message
+and requires none. With the E2E scenario seeded and an admin signed in, it visited 10 pages: home,
+overview, failures and a failure group, flaky tests and a test, runs and a run, and the 404 page.
+It found zero violations. A control run showed that the listener does catch a `style="…"` attribute
+(`style-src-attr`) and that a CSSOM style is not reported. The CI `docker` job runs the same check
+against the unseeded stack (app shell, empty and 404 states).
+
+Compared with the draft of this policy in Step 2: `upgrade-insecure-requests` was dropped, because it
+would upgrade the plain-HTTP local stack (http://127.0.0.1:8090) to HTTPS and break it. `font-src`
+is covered by `default-src 'self'`. `base-uri` is `'self'`, as specified for Step 3.
