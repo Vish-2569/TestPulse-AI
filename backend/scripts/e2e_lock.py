@@ -9,7 +9,6 @@ the run ends, when it fails, and even when the holding process is killed.
 """
 
 import argparse
-import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -19,6 +18,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.pool import NullPool
 
+from app.db_errors import is_unreachable, unreachable_message
 from scripts.e2e_env import e2e_database_url, require_e2e
 
 # An arbitrary constant; advisory lock keys are per database.
@@ -26,24 +26,6 @@ E2E_LOCK_KEY = 7_357_002_202
 IN_PROGRESS = "Another E2E run is in progress"
 EXIT_IN_PROGRESS = 3
 EXIT_UNREACHABLE = 4
-# Connection errors that mean "nothing is listening there", as opposed to e.g. a wrong password.
-_UNREACHABLE = re.compile(
-    r"connection refused|timeout expired|timed out|could not translate host name"
-    r"|name or service not known|no such host|no connection could be made",
-    re.IGNORECASE,
-)
-
-
-def is_unreachable(exc: OperationalError) -> bool:
-    return bool(_UNREACHABLE.search(str(exc.orig or exc)))
-
-
-def unreachable_message(url: str) -> str:
-    parsed = make_url(url)
-    return (
-        f"Cannot reach PostgreSQL at {parsed.host or 'localhost'}:{parsed.port or 5432}. "
-        "Is Docker running? Start it with: docker compose up -d"
-    )
 
 
 class E2ERunInProgress(RuntimeError):

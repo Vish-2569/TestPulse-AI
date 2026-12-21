@@ -1518,6 +1518,25 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version"
+        ],
+        "title": "HealthOut",
+        "type": "object"
+      },
       "JobStatusOut": {
         "properties": {
           "attempts": {
@@ -1581,6 +1600,110 @@
           "finished_at"
         ],
         "title": "JobStatusOut",
+        "type": "object"
+      },
+      "QueueCheckOut": {
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "oldest_queued_age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued Age Seconds"
+          },
+          "queued": {
+            "title": "Queued",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "queued",
+          "running",
+          "failed",
+          "oldest_queued_age_seconds"
+        ],
+        "title": "QueueCheckOut",
+        "type": "object"
+      },
+      "ReadyChecksOut": {
+        "properties": {
+          "database": {
+            "enum": [
+              "ok",
+              "unreachable"
+            ],
+            "title": "Database",
+            "type": "string"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QueueCheckOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schema": {
+            "enum": [
+              "ok",
+              "outdated",
+              "unknown"
+            ],
+            "title": "Schema",
+            "type": "string"
+          },
+          "worker": {
+            "$ref": "#/components/schemas/WorkerCheckOut"
+          }
+        },
+        "required": [
+          "database",
+          "schema",
+          "worker",
+          "queue"
+        ],
+        "title": "ReadyChecksOut",
+        "type": "object"
+      },
+      "ReadyOut": {
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/ReadyChecksOut"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "degraded",
+              "not_ready"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ready",
+          "status",
+          "checks"
+        ],
+        "title": "ReadyOut",
         "type": "object"
       },
       "RelatedGroupOut": {
@@ -3537,6 +3660,93 @@
         ],
         "title": "VariantStatsOut",
         "type": "object"
+      },
+      "WorkerCheckOut": {
+        "properties": {
+          "age_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Age Seconds"
+          },
+          "hostname": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hostname"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pid"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "stale",
+              "never_seen",
+              "unknown"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stopped": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped"
+          },
+          "worker_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worker Id"
+          }
+        },
+        "required": [
+          "status",
+          "last_seen_at"
+        ],
+        "title": "WorkerCheckOut",
+        "type": "object"
       }
     }
   },
@@ -3793,18 +4003,14 @@
     },
     "/api/health": {
       "get": {
-        "description": "schema: \"ok\" at the code's head revision, \"outdated\" otherwise, \"unknown\" if the\ndatabase cannot be reached (the API itself is still up).",
+        "description": "Liveness: the process is up. Cheap and never touches the database.",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": {
-                    "type": "string"
-                  },
-                  "title": "Response Health Api Health Get",
-                  "type": "object"
+                  "$ref": "#/components/schemas/HealthOut"
                 }
               }
             },
@@ -3854,6 +4060,35 @@
         "tags": [
           "jobs"
         ]
+      }
+    },
+    "/api/ready": {
+      "get": {
+        "description": "503 only if this instance cannot serve requests (database or schema); a worker problem\nis status \"degraded\" with 200. Worker and queue details are always in checks.",
+        "operationId": "ready_api_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadyOut"
+                }
+              }
+            },
+            "description": "Database unreachable or schema outdated"
+          }
+        },
+        "summary": "Ready"
       }
     },
     "/api/repos": {

@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from app import (
     clock,
     models,  # noqa: F401 - registers every table on Base.metadata
 )
+from app import db as app_db
 from app.config import get_settings
 from app.db import Base, get_db
 from app.github_client import ArtifactTooLarge, GitHubError, get_github_client
@@ -233,6 +235,10 @@ def test_engine() -> Iterator[Engine]:
         # Alembic reads the cached application settings rather than sqlalchemy.url.
         with patch.object(get_settings(), "DATABASE_URL", url):
             command.upgrade(config, "head")
+        # Alembic's logging config disables loggers that already exist; tests assert on them.
+        for name, existing in logging.root.manager.loggerDict.items():
+            if name.startswith("app") and isinstance(existing, logging.Logger):
+                existing.disabled = False
 
         engine = create_engine(url)
         try:
@@ -272,9 +278,10 @@ def fake_github() -> FakeGitHubClient:
 
 
 @pytest.fixture(scope="session")
-def api_client() -> Iterator[TestClient]:
-    # The app has no per-test lifespan state. Start the AnyIO portal once.
-    with TestClient(app) as test_client:
+def api_client(test_engine: Engine) -> Iterator[TestClient]:
+    # The app has no per-test lifespan state. Start the AnyIO portal once. Its startup checks
+    # (settings, database reachable) run against the test database, never DATABASE_URL.
+    with patch.object(app_db, "engine", test_engine), TestClient(app) as test_client:
         yield test_client
 
 

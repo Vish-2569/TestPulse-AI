@@ -5,6 +5,8 @@ export const API_BASE = '/api'
 export const API_TIMEOUT_MS = 15_000
 
 export type Health = paths['/api/health']['get']['responses'][200]['content']['application/json']
+export type Ready = components['schemas']['ReadyOut']
+export type WorkerCheck = Ready['checks']['worker']
 export type Repo = components['schemas']['RepoOut']
 export type RepoSummary = components['schemas']['RepoSummaryOut']
 export type SummaryWindow = components['schemas']['SummaryWindow']
@@ -44,13 +46,19 @@ export class ApiError extends Error {
   readonly status: number
   readonly kind: ApiErrorKind
   readonly detail: unknown
+  /** The API's X-Request-ID for this failure, to quote when reporting it. */
+  readonly requestId: string | null
 
-  constructor(message: string, options: { status: number; kind: ApiErrorKind; detail?: unknown }) {
+  constructor(
+    message: string,
+    options: { status: number; kind: ApiErrorKind; detail?: unknown; requestId?: string | null },
+  ) {
     super(message)
     this.name = 'ApiError'
     this.status = options.status
     this.kind = options.kind
     this.detail = options.detail ?? null
+    this.requestId = options.requestId ?? null
   }
 
   get isClientError(): boolean {
@@ -122,10 +130,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     const data = await readBody(response)
     if (!response.ok) {
       const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : data
+      const bodyId = data && typeof data === 'object' && 'request_id' in data ? data.request_id : null
       throw new ApiError(errorMessage(response.status, data), {
         status: response.status,
         kind: 'http',
         detail,
+        requestId: response.headers.get('X-Request-ID') ?? (typeof bodyId === 'string' ? bodyId : null),
       })
     }
     return data as T
@@ -133,6 +143,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     clearTimeout(timer)
     signal?.removeEventListener('abort', forwardAbort)
   }
+}
+
+function isReady(value: unknown): value is Ready {
+  return Boolean(value && typeof value === 'object' && 'ready' in value && 'checks' in value)
 }
 
 function queryString(params: Record<string, string | number | boolean | null | undefined>): string {
@@ -146,6 +160,15 @@ function queryString(params: Record<string, string | number | boolean | null | u
 
 export const api = {
   health: (signal?: AbortSignal) => request<Health>('/health', { signal }),
+  /** Readiness. A 503 still carries the per-check breakdown, so it is data, not an error. */
+  ready: async (signal?: AbortSignal): Promise<Ready> => {
+    try {
+      return await request<Ready>('/ready', { signal })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 503 && isReady(error.detail)) return error.detail
+      throw error
+    }
+  },
   repos: {
     list: (signal?: AbortSignal) => request<Repo[]>('/repos', { signal }),
     summary: (repoId: number, days: SummaryWindow, signal?: AbortSignal) =>

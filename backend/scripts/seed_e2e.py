@@ -6,7 +6,8 @@ and categorised by the real pipeline; only the two AI answers are stored directl
 Gemini calls: AI is disabled and every failing run has test results, so no job logs are fetched.
 Refuses to run unless the database name ends with "_e2e", and while another E2E run holds the
 run lock (scripts.e2e_lock). With --hold (used by Playwright's global setup) it keeps the lock
-after seeding until its stdin closes, i.e. for the whole test run.
+after seeding until its stdin closes, i.e. for the whole test run, and keeps the seeded worker
+heartbeat fresh meanwhile (no worker runs in E2E), so the "worker stale" banner never shows.
 """
 
 import argparse
@@ -304,6 +305,16 @@ def seed() -> dict[str, int]:
             )
         # Grouping queued analysis jobs; no worker runs against this database.
         db.execute(delete(models.IngestJob))
+        # Readiness wants a worker heartbeat; record one so the dashboard shows "API online".
+        db.add(
+            models.WorkerHeartbeat(
+                worker_id=E2E_WORKER_ID,
+                hostname="e2e-seed",
+                pid=0,
+                started_at=now,
+                last_seen_at=now,
+            )
+        )
         db.commit()
         return {
             "runs": len(runs),
@@ -314,6 +325,29 @@ def seed() -> dict[str, int]:
 
 
 READY = "E2E_SEEDED"
+E2E_WORKER_ID = "00000000-0000-0000-0000-00000000e2e0"
+HEARTBEAT_SECONDS = 15
+
+
+def hold_until_stdin_closes() -> None:
+    """Wait for stdin to close, refreshing the seeded worker heartbeat every 15 s meanwhile."""
+    import threading
+
+    from sqlalchemy import func, update
+
+    from app import models
+    from app.db import SessionLocal
+
+    closed = threading.Event()
+    threading.Thread(target=lambda: (sys.stdin.read(), closed.set()), daemon=True).start()
+    while not closed.wait(HEARTBEAT_SECONDS):
+        with SessionLocal() as db:
+            db.execute(
+                update(models.WorkerHeartbeat)
+                .where(models.WorkerHeartbeat.worker_id == E2E_WORKER_ID)
+                .values(last_seen_at=func.now())
+            )
+            db.commit()
 
 
 def main() -> None:
@@ -333,7 +367,7 @@ def main() -> None:
             if args.hold:
                 print(READY, flush=True)
                 # Released when Playwright closes our stdin, or exits or crashes and the pipe closes.
-                sys.stdin.read()
+                hold_until_stdin_closes()
     except E2ERunInProgress as exc:
         print(exc, file=sys.stderr)
         sys.exit(EXIT_IN_PROGRESS)

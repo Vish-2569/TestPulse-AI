@@ -56,6 +56,9 @@ and give results that depend on whatever was synced last. So:
   schema, applies all migrations (`alembic upgrade head`) and loads a fixed scenario;
 - the API for E2E runs with `AI_ENABLED=false` (no Gemini calls), the startup schema check off,
   and no GitHub token (no GitHub calls).
+- no worker runs in E2E: the seed records one worker heartbeat and `seed_e2e --hold` refreshes
+  it every 15 s for the whole run, so the "worker stale" banner never shows and the header says
+  "API online". The E2E API logs only warnings and errors (no per-request access lines).
 
 ## The seed scenario (`backend/scripts/seed_e2e.py`)
 

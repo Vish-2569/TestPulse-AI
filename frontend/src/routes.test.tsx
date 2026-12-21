@@ -32,16 +32,16 @@ describe('header', () => {
     expect(screen.getByText('acme/payments', { selector: 'p' })).toBeInTheDocument()
   })
 
-  test('shows "API online" when /api/health answers', async () => {
+  test('shows "API online" when /api/ready says ready', async () => {
     renderApp('/repos/1')
     expect(await screen.findByText('API online')).toBeInTheDocument()
   })
 
   test.each([
-    ['an HTTP 503', () => new HttpResponse(null, { status: 503 })],
+    ['an HTTP 502 without readiness checks', () => new HttpResponse('Bad gateway', { status: 502 })],
     ['a network error', () => HttpResponse.error()],
-  ])('shows "API offline" on %s from /api/health', async (_, response) => {
-    server.use(http.get('/api/health', response))
+  ])('shows "API offline" on %s from /api/ready', async (_, response) => {
+    server.use(http.get('/api/ready', response))
     renderApp('/repos/1')
     expect(await screen.findByText('API offline')).toBeInTheDocument()
     expect(screen.queryByText('API online')).not.toBeInTheDocument()

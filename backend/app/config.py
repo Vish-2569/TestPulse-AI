@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +15,16 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "postgresql+psycopg://localhost:5432/testpulse"
     # Refuse to start when the database is not at the code's Alembic head revision.
     SCHEMA_CHECK_ENABLED: bool = True
+    # How long the API and worker wait for PostgreSQL at startup before giving up.
+    DB_STARTUP_WAIT_SECONDS: float = 20
+    DB_CONNECT_TIMEOUT_SECONDS: int = 5
+    # Per-statement limit for API requests (the worker is exempt: it waits on locks).
+    DB_STATEMENT_TIMEOUT_SECONDS: int = 30
+    # A worker whose heartbeat is older than this is reported as stale.
+    WORKER_STALE_SECONDS: int = 180
+    WORKER_HEARTBEAT_SECONDS: int = 15
+    # "text" for people, "json" for log collectors (one JSON object per line).
+    LOG_FORMAT: Literal["text", "json"] = "text"
     GITHUB_TOKEN: str | None = None
     GITHUB_API_URL: str = "https://api.github.com"
     WEBHOOK_SECRET: str | None = None

@@ -2,6 +2,7 @@ import { Link, Outlet, useParams } from 'react-router'
 import { ApiStatus } from './ApiStatus'
 import { NavTabs } from './NavTabs'
 import { RepoSelector } from './RepoSelector'
+import { WorkerBanner } from './WorkerBanner'
 
 export function AppLayout() {
   const { repoId } = useParams()
@@ -39,6 +40,7 @@ export function AppLayout() {
           </div>
         )}
       </header>
+      <WorkerBanner />
       <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <Outlet />
       </main>

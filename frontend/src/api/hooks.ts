@@ -21,6 +21,16 @@ export function useHealth() {
   })
 }
 
+/** Readiness drives the header status and the worker banner (one shared, polled query). */
+export function useReady() {
+  return useQuery({
+    queryKey: queryKeys.ready,
+    queryFn: ({ signal }) => api.ready(signal),
+    retry: false,
+    refetchInterval: HEALTH_POLL_MS,
+  })
+}
+
 export function useRepos() {
   return useQuery({
     queryKey: queryKeys.repos.all,

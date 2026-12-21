@@ -1,4 +1,7 @@
 import logging
+import signal
+import sys
+import threading
 import time
 from collections.abc import Callable
 from contextlib import closing
@@ -7,10 +10,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from app import db as database
 from app.ai.client import AIConfigError, AIUnavailable
 from app.config import get_settings
 from app.db import SessionLocal
 from app.github_client import GitHubClient, RateLimitLow, get_github_client
+from app.heartbeat import Heartbeat
+from app.logging_setup import configure_logging as _configure_logging
 from app.models import IngestJob, Repository, WorkflowRun
 from app.queue import (
     claim_next,
@@ -18,6 +24,7 @@ from app.queue import (
     enqueue_unique,
     mark_done,
     mark_failed,
+    release_claim,
     requeue_stale,
 )
 from app.services.ai_analysis import AIBudgetReached, AIClientFactory, analyze_group
@@ -26,8 +33,10 @@ from app.services.failure_grouping import process_run_failures
 from app.services.flaky import score_repository
 from app.services.group_clusters import recluster_repository
 from app.services.junit_ingest import ingest_run_tests
+from app.startup import StartupError, run_startup_checks
 
-logger = logging.getLogger(__name__)
+# A fixed name: run as `python -m app.worker`, __name__ would be "__main__".
+logger = logging.getLogger("app.worker")
 ClientFactory = Callable[[], GitHubClient]
 
 
@@ -235,6 +244,14 @@ def run_once(
                     else "AI configuration invalid; check key and model"
                 )
                 logger.warning("Job %s (%s): %s", job_id, job_type, error)
+            except (KeyboardInterrupt, SystemExit):
+                # A forced shutdown (second Ctrl+C) interrupted the job: requeue it untouched.
+                db.rollback()
+                if release_claim(db, job_id, attempt):
+                    logger.warning(
+                        "Job %s (%s) interrupted; put back in the queue", job_id, job_type
+                    )
+                raise
             except Exception as exc:
                 db.rollback()
                 if job_type == "analyze_group":
@@ -276,34 +293,73 @@ def run_once(
 
 
 def configure_logging() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    # httpx logs full request URLs at INFO, including signed artifact download tokens.
-    for name in ("httpx", "httpcore", "httpx2", "httpcore2", "google.genai"):
-        logging.getLogger(name).setLevel(logging.WARNING)
+    _configure_logging(get_settings().LOG_FORMAT)
 
 
-def main() -> None:
-    configure_logging()
+def run_worker(
+    stop: threading.Event,
+    session_factory: Callable[[], Session],
+    github_client_factory: ClientFactory,
+    ai_client_factory: AIClientFactory | None = None,
+    *,
+    heartbeat_seconds: float | None = None,
+    idle_wait: float = 2.0,
+) -> None:
+    """Process jobs until stop is set. The current job always finishes (or, if a forced
+    shutdown interrupts it, goes back to the queue); then the worker is marked stopped."""
+    settings = get_settings()
+    heartbeat = Heartbeat(session_factory, heartbeat_seconds or settings.WORKER_HEARTBEAT_SECONDS)
+    heartbeat.start()
     next_recovery = 0.0
     last_reconcile = None
-    interval = get_settings().RECONCILE_INTERVAL_SECONDS
+    interval = settings.RECONCILE_INTERVAL_SECONDS
     try:
-        while True:
+        while not stop.is_set():
             if time.monotonic() >= next_recovery:
-                with SessionLocal() as db:
+                with session_factory() as db:
                     recovered = requeue_stale(db)
                 if recovered:
                     logger.info("Requeued %s stale jobs", recovered)
                 next_recovery = time.monotonic() + 60
             if reconcile_due(last_reconcile, time.monotonic(), interval):
-                with SessionLocal() as db:
+                with session_factory() as db:
                     queued = enqueue_reconcile(db)
                 logger.info("Reconciliation queued %s repositories", queued)
                 last_reconcile = time.monotonic()
-            if not run_once(SessionLocal, get_github_client):
-                time.sleep(2)
+            if not run_once(session_factory, github_client_factory, ai_client_factory):
+                stop.wait(idle_wait)
     except KeyboardInterrupt:
-        logger.info("Worker stopped")
+        logger.warning("Forced shutdown")
+    finally:
+        heartbeat.stop()
+
+
+def install_signal_handlers(stop: threading.Event) -> None:
+    """First Ctrl+C or SIGTERM: finish the current job, then exit. Second: stop now."""
+
+    def handle(signum, frame) -> None:
+        if stop.is_set():
+            raise KeyboardInterrupt
+        logger.info("Shutting down after the current job (press Ctrl+C again to stop now)")
+        stop.set()
+
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), handle)
+
+
+def main() -> None:
+    configure_logging()
+    settings = get_settings()
+    try:
+        run_startup_checks(settings, database.engine, "worker")
+    except StartupError as exc:
+        logger.error(str(exc))
+        sys.exit(1)
+    stop = threading.Event()
+    install_signal_handlers(stop)
+    run_worker(stop, SessionLocal, get_github_client)
+    logger.info("Worker stopped cleanly")
 
 
 if __name__ == "__main__":

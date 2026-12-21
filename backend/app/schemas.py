@@ -2,7 +2,7 @@ from datetime import date, datetime
 from enum import IntEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 RepoPart = Annotated[
     str, StringConstraints(min_length=1, max_length=100, pattern=r"^[A-Za-z0-9_.-]+$")
@@ -579,3 +579,42 @@ class RepoSummaryOut(BaseModel):
     top_failure_groups: list[SummaryFailureGroupOut]
     top_flaky_tests: list[SummaryFlakyTestOut]
     latest_runs: list[SummaryRunOut]
+
+
+class HealthOut(BaseModel):
+    status: Literal["ok"]
+    version: str
+
+
+class WorkerCheckOut(BaseModel):
+    status: Literal["ok", "stale", "never_seen", "unknown"]
+    last_seen_at: datetime | None
+    age_seconds: float | None = None
+    worker_id: str | None = None
+    hostname: str | None = None
+    pid: int | None = None
+    stopped: bool | None = None
+
+
+class QueueCheckOut(BaseModel):
+    queued: int
+    running: int
+    failed: int
+    oldest_queued_age_seconds: float | None
+
+
+class ReadyChecksOut(BaseModel):
+    database: Literal["ok", "unreachable"]
+    schema_: Literal["ok", "outdated", "unknown"] = Field(alias="schema")
+    worker: WorkerCheckOut
+    queue: QueueCheckOut | None
+
+    model_config = ConfigDict(populate_by_name=True, serialize_by_alias=True)
+
+
+class ReadyOut(BaseModel):
+    # ready: this instance can serve requests (database and schema). status adds the worker:
+    # ok, degraded (ready, but the worker is stale/stopped/never seen) or not_ready (503).
+    ready: bool
+    status: Literal["ok", "degraded", "not_ready"]
+    checks: ReadyChecksOut

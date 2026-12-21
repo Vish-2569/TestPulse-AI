@@ -108,3 +108,28 @@ def requeue_stale(db: Session, older_than_seconds: int = 900) -> int:
     )
     db.commit()
     return result.rowcount
+
+
+def release_claim(db: Session, job_id: int, attempt: int) -> bool:
+    """Put a job interrupted by a forced shutdown back in the queue, as if never claimed.
+
+    Only if this worker still owns the claim (status running, same attempt).
+    """
+    result = db.execute(
+        update(IngestJob)
+        .where(
+            IngestJob.id == job_id,
+            IngestJob.status == "running",
+            IngestJob.attempts == attempt,
+        )
+        .values(
+            status="queued",
+            attempts=IngestJob.attempts - 1,
+            locked_at=None,
+            run_after=func.now(),
+            last_error="Interrupted by a worker shutdown; requeued",
+        )
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return result.rowcount == 1

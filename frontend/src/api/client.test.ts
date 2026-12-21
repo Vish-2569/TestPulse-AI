@@ -1,7 +1,7 @@
 import { delay } from 'msw'
 import { http, HttpResponse } from 'msw/http'
 import { describe, expect, test } from 'vitest'
-import { server } from '../test/server'
+import { readyFixture, server } from '../test/server'
 import { api, ApiError, request } from './client'
 import { shouldRetry } from './queryClient'
 
@@ -107,5 +107,39 @@ describe('shouldRetry', () => {
   test('never retries 4xx or unexpected errors', () => {
     expect(shouldRetry(0, notFound)).toBe(false)
     expect(shouldRetry(0, new Error('bug'))).toBe(false)
+  })
+})
+
+describe('request IDs and readiness', () => {
+  test('an ApiError carries the X-Request-ID of the failed response', async () => {
+    server.use(
+      http.get('/api/boom', () =>
+        HttpResponse.json(
+          { detail: 'Internal server error', request_id: 'body-id' },
+          { status: 500, headers: { 'X-Request-ID': 'header-id' } },
+        ),
+      ),
+    )
+    const error = await failure(request('/boom'))
+    expect(error).toMatchObject({ status: 500, requestId: 'header-id', message: 'Internal server error' })
+  })
+
+  test('without the header, the body request_id is used; network errors have none', async () => {
+    server.use(http.get('/api/boom', () => HttpResponse.json({ detail: 'x', request_id: 'body-id' }, { status: 500 })))
+    expect((await failure(request('/boom'))).requestId).toBe('body-id')
+    server.use(http.get('/api/boom', () => HttpResponse.error()))
+    expect((await failure(request('/boom'))).requestId).toBeNull()
+  })
+
+  test('a 503 from /api/ready with checks is a readiness answer, not an error', async () => {
+    const notReady = readyFixture({ schema: 'outdated' })
+    expect(notReady).toMatchObject({ ready: false, status: 'not_ready' })
+    server.use(http.get('/api/ready', () => HttpResponse.json(notReady, { status: 503 })))
+    expect(await api.ready()).toEqual(notReady)
+  })
+
+  test('a 503 from /api/ready without checks is still an error', async () => {
+    server.use(http.get('/api/ready', () => new HttpResponse('Service Unavailable', { status: 503 })))
+    expect((await failure(api.ready())).status).toBe(503)
   })
 })

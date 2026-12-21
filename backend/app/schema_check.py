@@ -49,9 +49,8 @@ def schema_status(connection: Connection) -> SchemaStatus:
 
 
 def check_schema(connection: Connection) -> SchemaStatus:
-    """Log a clear error and raise SchemaOutdated unless the database is at head."""
+    """Raise SchemaOutdated (whose message is the line to show) unless the database is at head."""
     status = schema_status(connection)
     if not status.ok:
-        logger.error(status.message)
         raise SchemaOutdated(status.message)
     return status

@@ -1,18 +1,26 @@
 from fastapi.testclient import TestClient
+from sqlalchemy import event
 
 from app.main import app
 
-# Health reads the schema revision, so it uses the test database through the client fixture.
+# Liveness needs no database, so a client without the lifespan or a test database is enough.
 plain_client = TestClient(app)
 
 
-def test_health_returns_200(client):
-    assert client.get("/api/health").status_code == 200
+def test_health_is_cheap_and_never_touches_the_database(test_engine):
+    statements = []
 
+    def record(*args):
+        statements.append(args[2])
 
-def test_health_response_json(client):
-    response = client.get("/api/health")
-    assert response.json() == {"status": "ok", "version": "0.1.0", "schema": "ok"}
+    event.listen(test_engine, "before_cursor_execute", record)
+    try:
+        response = plain_client.get("/api/health")
+    finally:
+        event.remove(test_engine, "before_cursor_execute", record)
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok", "version": "0.1.0"}
+    assert statements == []
 
 
 def test_unknown_route_returns_404():

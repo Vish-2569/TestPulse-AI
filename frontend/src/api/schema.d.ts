@@ -66,8 +66,7 @@ export interface paths {
         };
         /**
          * Health
-         * @description schema: "ok" at the code's head revision, "outdated" otherwise, "unknown" if the
-         *     database cannot be reached (the API itself is still up).
+         * @description Liveness: the process is up. Cheap and never touches the database.
          */
         get: operations["health_api_health_get"];
         put?: never;
@@ -87,6 +86,27 @@ export interface paths {
         };
         /** Get Job */
         get: operations["get_job_api_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ready
+         * @description 503 only if this instance cannot serve requests (database or schema); a worker problem
+         *     is status "degraded" with 200. Worker and queue details are always in checks.
+         */
+        get: operations["ready_api_ready_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -893,6 +913,16 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthOut */
+        HealthOut: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ok";
+            /** Version */
+            version: string;
+        };
         /** JobStatusOut */
         JobStatusOut: {
             /** Attempts */
@@ -916,6 +946,43 @@ export interface components {
             status: string;
             /** Type */
             type: string;
+        };
+        /** QueueCheckOut */
+        QueueCheckOut: {
+            /** Failed */
+            failed: number;
+            /** Oldest Queued Age Seconds */
+            oldest_queued_age_seconds: number | null;
+            /** Queued */
+            queued: number;
+            /** Running */
+            running: number;
+        };
+        /** ReadyChecksOut */
+        ReadyChecksOut: {
+            /**
+             * Database
+             * @enum {string}
+             */
+            database: "ok" | "unreachable";
+            queue: components["schemas"]["QueueCheckOut"] | null;
+            /**
+             * Schema
+             * @enum {string}
+             */
+            schema: "ok" | "outdated" | "unknown";
+            worker: components["schemas"]["WorkerCheckOut"];
+        };
+        /** ReadyOut */
+        ReadyOut: {
+            checks: components["schemas"]["ReadyChecksOut"];
+            /** Ready */
+            ready: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "degraded" | "not_ready";
         };
         /** RelatedGroupOut */
         RelatedGroupOut: {
@@ -1513,6 +1580,26 @@ export interface components {
             /** Variant */
             variant: string;
         };
+        /** WorkerCheckOut */
+        WorkerCheckOut: {
+            /** Age Seconds */
+            age_seconds?: number | null;
+            /** Hostname */
+            hostname?: string | null;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Pid */
+            pid?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "stale" | "never_seen" | "unknown";
+            /** Stopped */
+            stopped?: boolean | null;
+            /** Worker Id */
+            worker_id?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1713,9 +1800,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: string;
-                    };
+                    "application/json": components["schemas"]["HealthOut"];
                 };
             };
         };
@@ -1747,6 +1832,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ready_api_ready_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyOut"];
+                };
+            };
+            /** @description Database unreachable or schema outdated */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadyOut"];
                 };
             };
         };
