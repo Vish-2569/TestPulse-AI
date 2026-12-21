@@ -1,0 +1,74 @@
+# Merge after docker-compose.yml (Compose 2.24.4+). Paths are relative to the repo root.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-service: &service
+  restart: always
+  logging: *logging
+
+services:
+  db:
+    <<: *service
+    ports: !reset []
+    mem_limit: 384m
+    command: [postgres, -c, shared_buffers=64MB, -c, max_connections=40]
+
+  migrate:
+    logging: *logging
+    mem_limit: 320m
+
+  api:
+    <<: *service
+    mem_limit: 384m
+    environment:
+      # Uvicorn needs the same exact peer for the ASGI scheme (Origin/CSRF checks).
+      FORWARDED_ALLOW_IPS: ${WEB_EDGE_IP:?Set WEB_EDGE_IP}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?Set TRUSTED_PROXIES to WEB_EDGE_IP}
+
+  worker:
+    <<: *service
+    mem_limit: 512m
+
+  web:
+    <<: *service
+    ports: !reset []
+    mem_limit: 96m
+    volumes:
+      - ./deploy/nginx-caddy.conf:/etc/nginx/testpulse/caddy.conf:ro
+    networks:
+      ingress:
+        ipv4_address: 192.168.241.3
+
+  caddy:
+    <<: *service
+    image: caddy:2.11.9-alpine
+    mem_limit: 128m
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to a public hostname}
+    depends_on:
+      web:
+        condition: service_healthy
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      ingress:
+        ipv4_address: 192.168.241.2
+
+networks:
+  # Only Caddy and nginx share ingress. nginx trusts a single address on this bridge.
+  ingress:
+    ipam:
+      config:
+        - subnet: 192.168.241.0/28
+
+volumes:
+  caddy_data:
+  caddy_config:

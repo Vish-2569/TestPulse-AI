@@ -1,3 +1,7 @@
 # Generated API contract: identical bytes on every OS, because CI diffs them.
 frontend/src/api/openapi.json text eol=lf
 frontend/src/api/schema.d.ts text eol=lf
+
+# Bash scripts and production settings must stay Unix-readable on Windows checkouts.
+deploy/*.sh text eol=lf
+deploy/.env.production.example text eol=lf

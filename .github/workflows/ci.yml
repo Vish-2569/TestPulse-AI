@@ -251,6 +251,11 @@ jobs:
           load: true
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
+      - name: Check nginx with production real-IP rules
+        run: |
+          docker run --rm --network none --entrypoint nginx \
+            -v "$PWD/deploy/nginx-caddy.conf:/etc/nginx/testpulse/caddy.conf:ro" \
+            testpulse-web:local -t
       - name: Image sizes
         run: docker image ls 'testpulse-*'
       - name: Start the stack and wait until it is healthy
@@ -309,3 +314,42 @@ jobs:
       - name: Stop the stack and delete its volumes
         if: always()
         run: docker compose down -v --remove-orphans
+
+  production-config:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV_FILE: deploy/.env.production.example
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check server scripts
+        run: shellcheck deploy/*.sh
+      - name: Validate production merge, public ports and Caddyfile (no servers started)
+        run: |
+          compose=(docker compose --env-file "$APP_ENV_FILE" -f docker-compose.yml -f deploy/docker-compose.prod.yml)
+          "${compose[@]}" config --quiet
+          "${compose[@]}" config --format json | jq -e '
+            [.services | to_entries[] | .key as $name | .value.ports[]? |
+              [$name, .host_ip, .published, .target]] | sort ==
+            ([["caddy", "0.0.0.0", "80", 80], ["caddy", "0.0.0.0", "443", 443]] | sort)'
+          "${compose[@]}" run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile
+
+  production-build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        context: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-qemu-action@v4
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v4
+      - name: Build both EC2 platforms without publishing
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64,linux/arm64
+          push: false
+          outputs: type=cacheonly
+          cache-from: type=gha,scope=multi-${{ matrix.context }}
+          cache-to: type=gha,scope=multi-${{ matrix.context }},mode=max

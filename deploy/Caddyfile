@@ -1,0 +1,10 @@
+{$DOMAIN} {
+	encode zstd gzip
+	header >Strict-Transport-Security "max-age=31536000"
+
+	# Direct internet edge: replace client-supplied forwarding information.
+	reverse_proxy web:8080 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}
