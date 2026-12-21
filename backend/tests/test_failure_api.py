@@ -483,13 +483,14 @@ def test_category_filter_uses_the_preferred_category(client, categorised):
 @pytest.mark.parametrize(
     "q,expected",
     [
-        ("assertionerror", ["g1"]),  # title, case-insensitive
-        ("TEST_B", ["g2"]),  # test name
-        ("test_shop::test_a", ["g1"]),
-        ("b timeout", ["g2"]),
-        ("%", []),  # LIKE wildcards are literal
-        ("_", ["g2", "g1", "g5"]),  # every test name contains a literal underscore
-        ("  regressed  ", ["g5"]),  # surrounding spaces are ignored
+        pytest.param("assertionerror", ["g1"], id="title-case-insensitive"),
+        pytest.param("TEST_B", ["g2"], id="test-name"),
+        pytest.param("test_shop::test_a", ["g1"], id="classname-and-name"),
+        pytest.param("b timeout", ["g2"], id="words"),
+        pytest.param("%", [], id="percent-is-literal"),  # LIKE wildcards are literal
+        # Every test name contains a literal underscore.
+        pytest.param("_", ["g2", "g1", "g5"], id="underscore-is-literal"),
+        pytest.param("  regressed  ", ["g5"], id="spaces-trimmed"),
     ],
 )
 def test_search_title_and_test_name(client, seeded, q, expected):

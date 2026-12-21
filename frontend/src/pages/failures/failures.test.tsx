@@ -465,16 +465,24 @@ describe('resolve and reopen', () => {
     const { user, router } = renderApp('/repos/1')
     expect(await screen.findByRole('region', { name: 'Open failure groups' })).toHaveTextContent('23')
     await router.navigate(LIST)
-    expect(await screen.findByRole('link', { name: 'Failed: Timeout (>2.0s) from pytest-timeout.' })).toBeInTheDocument()
+    // Wait for the Failures page itself. The Overview stays mounted while the route change is
+    // pending and its "Top failure groups" has a link with this same name: a bare findByRole
+    // could return that link, which React then detaches (the intermittent CI failure).
+    const list = await screen.findByRole('list', { name: 'Failure groups' })
+    expect(within(list).getByRole('link', { name: 'Failed: Timeout (>2.0s) from pytest-timeout.' })).toBeInTheDocument()
     await router.navigate(`${LIST}/11`)
     await user.click(await screen.findByRole('button', { name: 'Mark resolved' }))
     await confirmIn('Mark this group resolved?', 'Mark resolved', user)
     await screen.findByRole('button', { name: 'Reopen' })
 
     await router.navigate(LIST)
-    await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Failed: Timeout (>2.0s) from pytest-timeout.' })).not.toBeInTheDocument(),
-    )
+    // The cached list (still showing the group) renders first; wait for the refetched Open list.
+    // Requiring the list itself keeps this from passing before the page has rendered at all.
+    await waitFor(() => {
+      const openList = screen.getByRole('list', { name: 'Failure groups' })
+      expect(within(openList).queryByRole('link', { name: 'Failed: Timeout (>2.0s) from pytest-timeout.' })).not.toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: 'Failure group pages' })).toHaveTextContent('of 22')
+    })
     const before = state.summaryRequests
     await router.navigate('/repos/1')
     await waitFor(() => expect(screen.getByRole('region', { name: 'Open failure groups' })).toHaveTextContent('22'))

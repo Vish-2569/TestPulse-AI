@@ -28,8 +28,10 @@ describe('header', () => {
     await screen.findByRole('option', { name: 'acme/payments' })
     await user.selectOptions(screen.getByRole('combobox', { name: 'Repository' }), 'acme/payments')
     expect(router.state.location.pathname).toBe(expected)
-    expect(await heading(title)).toBeInTheDocument()
-    expect(screen.getByText('acme/payments', { selector: 'p' })).toBeInTheDocument()
+    // Wait for repository 2's own page: the same heading is also on repository 1's page, which
+    // stays mounted until the route change commits.
+    expect(await screen.findByText('acme/payments', { selector: 'p' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
   })
 
   test('shows "API online" when /api/ready says ready', async () => {

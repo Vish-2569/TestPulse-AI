@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
-    "test:ci": "vitest run --reporter=junit --outputFile=test-results/junit.xml",
+    "test:ci": "vitest run --reporter=default --reporter=junit --outputFile.junit=test-results/junit.xml",
     "gen:api": "openapi-typescript src/api/openapi.json --output src/api/schema.d.ts",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",

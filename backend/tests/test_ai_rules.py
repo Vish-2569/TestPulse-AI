@@ -116,15 +116,29 @@ def test_assertion_log_ignores_the_other_failures_timeout_text():
 @pytest.mark.parametrize(
     "line",
     [
-        "##[error]The runner has received a shutdown signal.",
-        "The self-hosted runner lost communication with the server.",
-        "##[error]The operation was canceled.",
-        "OSError: [Errno 28] No space left on device",
-        "##[error]Process completed with exit code 137.",
-        "/home/runner/work/_temp/step.sh: line 1:  2412 Killed  pytest -n 4",
-        "fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com",
-        "npm ERR! network read ECONNRESET while fetching https://registry.npmjs.org/react",
-        "ConnectionError: HTTPSConnectionPool(host='pypi.org', port=443): reset",
+        # Short ids: real GitHub log lines in test names would be read as workflow annotations.
+        pytest.param("##[error]The runner has received a shutdown signal.", id="runner-shutdown"),
+        pytest.param(
+            "The self-hosted runner lost communication with the server.", id="runner-lost"
+        ),
+        pytest.param("##[error]The operation was canceled.", id="operation-canceled"),
+        pytest.param("OSError: [Errno 28] No space left on device", id="disk-full"),
+        pytest.param("##[error]Process completed with exit code 137.", id="exit-137"),
+        pytest.param(
+            "/home/runner/work/_temp/step.sh: line 1:  2412 Killed  pytest -n 4", id="oom-killed"
+        ),
+        pytest.param(
+            "fatal: unable to access 'https://github.com/x/y/': Could not resolve host: github.com",
+            id="dns-failure",
+        ),
+        pytest.param(
+            "npm ERR! network read ECONNRESET while fetching https://registry.npmjs.org/react",
+            id="npm-econnreset",
+        ),
+        pytest.param(
+            "ConnectionError: HTTPSConnectionPool(host='pypi.org', port=443): reset",
+            id="pypi-connection-error",
+        ),
     ],
 )
 def test_infrastructure(line):

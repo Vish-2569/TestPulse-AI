@@ -319,3 +319,31 @@ def reset_rate_limits() -> Iterator[None]:
     limiter.reset()
     yield
     limiter.reset()
+
+
+# GitHub Actions reads "##[error]…" and "::error::…" in log output as workflow annotations, so a
+# test id built from a realistic CI log line shows up as a fake error on the run. Parametrized
+# tests must use short ids instead (pytest.param(..., id="...")).
+ANNOTATION_MARKERS = ("##[", "::")
+
+
+def annotation_markers_in_ids(nodeids) -> list[str]:
+    """Node ids whose parameter id (the "[...]" part) contains a workflow-command marker.
+
+    The "::" between file, class and test name is pytest's own separator and is not checked.
+    """
+    offenders = []
+    for nodeid in nodeids:
+        _, bracket, params = nodeid.partition("[")
+        if bracket and any(marker in params for marker in ANNOTATION_MARKERS):
+            offenders.append(nodeid)
+    return offenders
+
+
+def pytest_collection_modifyitems(session, config, items) -> None:
+    offenders = annotation_markers_in_ids(item.nodeid for item in items)
+    if offenders:
+        raise pytest.UsageError(
+            "Test ids must not contain '##[' or '::' (GitHub Actions would show them as "
+            "annotations). Use pytest.param(..., id=...) for: " + ", ".join(offenders)
+        )
