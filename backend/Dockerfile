@@ -4,7 +4,7 @@
 # (alembic upgrade head). See docs/docker.md.
 
 # --- builder: download/build wheels for the runtime requirements only ---------------------------
-FROM python:3.12.16-slim-trixie AS builder
+FROM python:3.15.2-slim-trixie AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_ROOT_USER_ACTION=ignore
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     pip wheel --wheel-dir /wheels -r requirements.txt
 
 # --- runtime: no compilers, no tests, no dev dependencies, no pip ------------------------------
-FROM python:3.12.16-slim-trixie AS runtime
+FROM python:3.15.2-slim-trixie AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
