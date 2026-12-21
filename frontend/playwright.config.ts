@@ -16,6 +16,12 @@ function refuseConcurrentRuns(): void {
     encoding: 'utf8',
   })
   if (check.status === 3) throw new Error('Another E2E run is in progress')
+  // 4: PostgreSQL is unreachable; the script printed one line saying where and what to do.
+  // Printed as is: a thrown error would add Playwright's stack trace below it.
+  if (check.status === 4) {
+    console.error(check.stderr.trim())
+    process.exit(1)
+  }
   if (check.status !== 0) {
     throw new Error(`Could not check the E2E run lock: ${check.stderr || check.error?.message || check.status}`)
   }

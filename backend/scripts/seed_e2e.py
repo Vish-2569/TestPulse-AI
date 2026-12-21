@@ -17,8 +17,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from sqlalchemy.exc import OperationalError
+
 from scripts.e2e_env import E2E_MODEL, apply_e2e_environment, require_e2e
-from scripts.e2e_lock import EXIT_IN_PROGRESS, E2ERunInProgress, e2e_lock
+from scripts.e2e_lock import (
+    EXIT_IN_PROGRESS,
+    EXIT_UNREACHABLE,
+    E2ERunInProgress,
+    e2e_lock,
+    is_unreachable,
+    unreachable_message,
+)
 
 BACKEND = Path(__file__).resolve().parents[1]
 PY311, PY312 = "py3.11", "py3.12"
@@ -328,6 +337,11 @@ def main() -> None:
     except E2ERunInProgress as exc:
         print(exc, file=sys.stderr)
         sys.exit(EXIT_IN_PROGRESS)
+    except OperationalError as exc:
+        if not is_unreachable(exc):
+            raise
+        print(unreachable_message(url), file=sys.stderr)
+        sys.exit(EXIT_UNREACHABLE)
 
 
 if __name__ == "__main__":

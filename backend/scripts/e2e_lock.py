@@ -5,16 +5,18 @@ The lock is session-level: it lives as long as the holding connection, so it is 
 the run ends, when it fails, and even when the holding process is killed.
 
     python -m scripts.e2e_lock --check   # exit 3 with "Another E2E run is in progress" if held
+                                         # exit 4 with one line if PostgreSQL is unreachable
 """
 
 import argparse
+import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 
 from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.pool import NullPool
 
 from scripts.e2e_env import e2e_database_url, require_e2e
@@ -23,6 +25,25 @@ from scripts.e2e_env import e2e_database_url, require_e2e
 E2E_LOCK_KEY = 7_357_002_202
 IN_PROGRESS = "Another E2E run is in progress"
 EXIT_IN_PROGRESS = 3
+EXIT_UNREACHABLE = 4
+# Connection errors that mean "nothing is listening there", as opposed to e.g. a wrong password.
+_UNREACHABLE = re.compile(
+    r"connection refused|timeout expired|timed out|could not translate host name"
+    r"|name or service not known|no such host|no connection could be made",
+    re.IGNORECASE,
+)
+
+
+def is_unreachable(exc: OperationalError) -> bool:
+    return bool(_UNREACHABLE.search(str(exc.orig or exc)))
+
+
+def unreachable_message(url: str) -> str:
+    parsed = make_url(url)
+    return (
+        f"Cannot reach PostgreSQL at {parsed.host or 'localhost'}:{parsed.port or 5432}. "
+        "Is Docker running? Start it with: docker compose up -d"
+    )
 
 
 class E2ERunInProgress(RuntimeError):
@@ -86,12 +107,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="fail if a run holds the lock")
     parser.parse_args()
+    url = e2e_database_url()
     try:
-        with e2e_lock(e2e_database_url()):
+        with e2e_lock(url):
             pass
     except E2ERunInProgress as exc:
         print(exc, file=sys.stderr)
         sys.exit(EXIT_IN_PROGRESS)
+    except OperationalError as exc:
+        if not is_unreachable(exc):
+            raise
+        print(unreachable_message(url), file=sys.stderr)
+        sys.exit(EXIT_UNREACHABLE)
 
 
 if __name__ == "__main__":

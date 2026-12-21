@@ -28,9 +28,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     })
     seed.on('error', reject)
     seed.on('exit', (code) => {
+      const unreachable = stderr.split('\n').find((line) => line.startsWith('Cannot reach PostgreSQL'))
       const message = stderr.includes('Another E2E run is in progress')
         ? 'Another E2E run is in progress'
-        : `seed_e2e exited with code ${code}`
+        : (unreachable?.trim() ?? `seed_e2e exited with code ${code}`)
       reject(new Error(message))
     })
   })
