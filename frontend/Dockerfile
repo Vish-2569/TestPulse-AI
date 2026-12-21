@@ -17,7 +17,7 @@ RUN npm run build
 # --- runtime -------------------------------------------------------------------------------------
 # nginx-unprivileged from the project's own registry: its Docker Hub mirror (nginxinc/...) stopped
 # at 1.30.6, which has CRITICAL CVEs fixed in 1.30.7. Same image, same publisher (NGINX).
-FROM ghcr.io/nginx/nginx-unprivileged:1.30.9-alpine3.24
+FROM ghcr.io/nginx/nginx-unprivileged:1.31.11-alpine3.24
 
 # Runs as the image's non-root nginx user (uid 101); pid and temp files live in /tmp.
 COPY nginx.conf /etc/nginx/conf.d/default.conf
