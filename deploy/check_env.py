@@ -9,6 +9,20 @@ def require(condition: object, message: str) -> None:
         raise SystemExit(message)
 
 
+def is_valid_domain(domain: str) -> bool:
+    labels = domain.split(".")
+    suffix = labels.pop()
+    if not labels or not re.fullmatch(r"[a-z]{2,63}", suffix):
+        return False
+    for label in labels:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", label):
+            return False
+        # The original pattern allowed a trailing hyphen only in shorter labels.
+        if len(label) == 63 and label.endswith("-"):
+            return False
+    return True
+
+
 def main() -> None:
     path = Path(".env")
     require(path.is_file(), "Missing .env. See docs/deploy.md.")
@@ -56,7 +70,7 @@ def main() -> None:
         require(values.get(key), f"Missing {key}.")
     domain = values["DOMAIN"]
     require(
-        re.fullmatch(r"(?:[a-z0-9][a-z0-9-]{0,61}[a-z0-9]?\.)+[a-z]{2,63}", domain),
+        is_valid_domain(domain),
         "DOMAIN must be a bare lowercase DNS hostname.",
     )
     for key in ("POSTGRES_PASSWORD", "SESSION_SECRET", "WEBHOOK_SECRET"):
