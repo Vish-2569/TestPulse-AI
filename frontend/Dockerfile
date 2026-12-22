@@ -4,7 +4,7 @@
 # to the api service. See docs/docker.md and nginx.conf.
 
 # --- build ---------------------------------------------------------------------------------------
-FROM node:24.24.0-alpine3.25 AS build
+FROM node:26.15.1-alpine3.25 AS build
 
 WORKDIR /src
 COPY package.json package-lock.json ./
